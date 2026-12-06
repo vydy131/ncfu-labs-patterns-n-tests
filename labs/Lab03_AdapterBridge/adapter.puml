@@ -1,0 +1,73 @@
+@startuml Lab03_Adapter
+skinparam classAttributeIconSize 0
+title Лабораторная 03, часть 1: Adapter (адаптер легаси-CSV источника объявлений)
+
+interface IRealEstateSource <<target>> {
+  + SourceName : string
+  + LoadObjects() : IReadOnlyList<RealEstateObject>
+}
+
+class LegacyCsvSource <<adaptee>> {
+  - rows : string[]
+  + FetchRawRows() : string[]
+}
+
+class CsvLegacyAdapter <<adapter>> {
+  - adaptee : LegacyCsvSource
+  + SourceName : string
+  + LoadObjects() : IReadOnlyList<RealEstateObject>
+}
+
+class SeedDataSource <<source>> {
+  - objects : List<RealEstateObject>
+  + SourceName : string
+  + LoadObjects() : IReadOnlyList<RealEstateObject>
+}
+
+IRealEstateSource <|.. CsvLegacyAdapter
+IRealEstateSource <|.. SeedDataSource
+
+CsvLegacyAdapter o--> LegacyCsvSource : adaptee (композиция)
+
+note right of CsvLegacyAdapter::LoadObjects
+  Парсинг CSV: ';'-разделитель,
+  числа с десятичной запятой,
+  слова статусов -> ObjectStatus.
+end note
+
+class Lab03Demo <<client>> {
+  + {static} Run() : void
+  - {static} PrintSource(source : IRealEstateSource) : void
+}
+
+Lab03Demo ..> IRealEstateSource : uses
+Lab03Demo ..> LegacyCsvSource : creates
+Lab03Demo ..> CsvLegacyAdapter : wraps
+Lab03Demo ..> SeedDataSource : creates
+
+class RealEstateObject <<(C,#FF8C69) labs.Core>> {
+  + Id : Guid
+  + Title : string
+  + Category : Category
+  + Settlement : Settlement
+  + Address : string
+  + Area : double
+  + Price : decimal
+  + Rooms : int
+  + Status : ObjectStatus
+}
+
+class ObjectStatus <<(E,#FF8C69) labs.Core>> {
+  Draft
+  Published
+  Reserved
+  Sold
+  Archived
+}
+
+IRealEstateSource ..> RealEstateObject : returns
+CsvLegacyAdapter ..> RealEstateObject : converts to
+CsvLegacyAdapter ..> ObjectStatus : maps to
+SeedDataSource o--> RealEstateObject : stores
+
+@enduml

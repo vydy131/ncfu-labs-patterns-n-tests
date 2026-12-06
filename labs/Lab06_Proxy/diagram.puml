@@ -1,0 +1,92 @@
+@startuml Lab06_Proxy
+skinparam classAttributeIconSize 0
+title Лабораторная 06: Proxy (кэширующий/ленивый заместитель над JSON-репозиторием)
+
+interface IRealEstateRepository <<subject>> {
+  + GetAll() : IReadOnlyList<RealEstateObject>
+  + GetById(id : Guid) : RealEstateObject?
+  + Add(item : RealEstateObject) : void
+  + Update(item : RealEstateObject) : bool
+  + Delete(id : Guid) : bool
+  + Count : int
+}
+
+class JsonRealEstateRepository <<real subject>> {
+  - _path : string
+  + DiskReads : int
+  + DiskWrites : int
+  - LoadFromDisk() : List<RealEstateObject>
+  - SaveToDisk(items : List<RealEstateObject>) : void
+}
+
+class CachedRepositoryProxy <<proxy>> {
+  - _subjectFactory : Func<IRealEstateRepository>
+  - _subject : IRealEstateRepository?
+  - _cache : IReadOnlyList<RealEstateObject>?
+  - _index : Dictionary<Guid, RealEstateObject>?
+  + SubjectCalls : int
+  + CacheHits : int
+  + Invalidations : int
+  + IsSubjectCreated : bool
+  + DiskReads : int
+  + DiskWrites : int
+  - Subject : IRealEstateRepository <<get>>
+  - Invalidate() : void
+}
+
+class Lab06Demo <<client>> {
+  - DataPath : string
+  + {static} Run() : void
+  - DirectPart(seed : List<RealEstateObject>) : void
+  - LazyCachingPart() : void
+  - WriteThroughPart() : void
+}
+
+class RealEstateObject <<(C,#FF8C69) labs.Core>> {
+  + Id : Guid
+  + Title : string
+  + Category : Category
+  + Settlement : Settlement
+  + Address : string
+  + Area : double
+  + Price : decimal
+  + Rooms : int
+  + Status : ObjectStatus
+}
+
+class JsonStore <<(S,#FF8C69) labs.Core>> {
+  + {static} Save(path : string, items : List<RealEstateObject>) : void
+  + {static} Load(path : string) : List<RealEstateObject>
+}
+
+IRealEstateRepository <|.. JsonRealEstateRepository
+IRealEstateRepository <|.. CachedRepositoryProxy
+
+CachedRepositoryProxy o--> IRealEstateRepository : _subject (лениво, через фабрику)
+JsonRealEstateRepository ..> JsonStore : читает / пишет файл
+JsonStore ..> RealEstateObject : сериализует
+
+Lab06Demo ..> IRealEstateRepository : работает через Subject
+Lab06Demo ..> CachedRepositoryProxy : создаёт (клиент)
+Lab06Demo ..> JsonRealEstateRepository : создаёт напрямую (часть 1)
+
+note right of CachedRepositoryProxy
+  Proxy:
+  1. лениво создаёт RealSubject
+     по фабрике при первом вызове;
+  2. кэширует GetAll и индекс
+     Id→объект — повторные чтения
+     без субъекта и диска;
+  3. Add/Update/Delete — write-through
+     в субъект + сброс кэша.
+end note
+
+note bottom of JsonRealEstateRepository
+  RealSubject нарочно stateless:
+  каждый вызов = чтение JSON-файла,
+  модификация = чтение + запись.
+  Счётчики DiskReads / DiskWrites
+  делают цену прямого доступа видимой.
+end note
+
+@enduml

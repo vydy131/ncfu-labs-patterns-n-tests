@@ -1,0 +1,64 @@
+@startuml Lab04_Decorator
+skinparam classAttributeIconSize 0
+title Лабораторная 04, часть 2: Decorator (правила ценообразования)
+
+interface IPriceComponent <<component>> {
+  + Source : RealEstateObject
+  + GetFinalPrice() : decimal
+  + Describe() : string
+}
+
+class BasePrice <<concrete component>> {
+  - _source : RealEstateObject
+  + Source : RealEstateObject
+  + GetFinalPrice() : decimal
+  + Describe() : string
+}
+
+abstract class PriceDecorator <<decorator>> {
+  # Inner : IPriceComponent
+  + Source : RealEstateObject
+  + {abstract} GetFinalPrice() : decimal
+  + {abstract} Describe() : string
+}
+
+class CommissionDecorator <<concrete decorator>> {
+  - _rate : decimal = 0.05
+}
+class TaxDecorator <<concrete decorator>> {
+  - _rate : decimal = 0.01
+}
+class DiscountDecorator <<concrete decorator>> {
+  - _rate : decimal = 0.10
+}
+
+IPriceComponent <|.. BasePrice
+IPriceComponent <|.. PriceDecorator
+
+PriceDecorator o--> IPriceComponent : Inner, делегирует
+PriceDecorator <|-- CommissionDecorator
+PriceDecorator <|-- TaxDecorator
+PriceDecorator <|-- DiscountDecorator
+
+BasePrice ..> RealEstateObject : reads Price
+
+note bottom of PriceDecorator
+  Декораторы стекуются в любом порядке:
+  Discount(Commission(Tax(Base))).
+  Процентные правила коммутативны;
+  Describe() достраивает цепочку рекурсивно.
+end note
+
+class RealEstateObject <<(C,#FF8C69) labs.Core>> {
+  + Id : Guid
+  + Title : string
+  + Category : Category
+  + Settlement : Settlement
+  + Address : string
+  + Area : double
+  + Price : decimal
+  + Rooms : int
+  + Status : ObjectStatus
+}
+
+@enduml

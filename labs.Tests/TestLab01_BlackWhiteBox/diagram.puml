@@ -1,0 +1,164 @@
+@startuml Лаб01_ЧёрныйИБелыйЯщик
+' ЛАБОРАТОРНАЯ 1: тестирование чёрного и белого ящика
+' Тестируемые сущности (сверху) и тестовые классы (снизу)
+
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+
+package "labs.Lab01_BuilderSingleton (чёрный ящик: валидация Build())" {
+  interface IRealEstateBuilder {
+    +WithTitle(title) : IRealEstateBuilder
+    +WithCategory(category) : IRealEstateBuilder
+    +WithSettlement(settlement) : IRealEstateBuilder
+    +WithAddress(address) : IRealEstateBuilder
+    +WithArea(area) : IRealEstateBuilder
+    +WithRooms(rooms) : IRealEstateBuilder
+    +WithPrice(price) : IRealEstateBuilder
+    +WithStatus(status) : IRealEstateBuilder
+    +Reset() : IRealEstateBuilder
+    +Build() : RealEstateObject
+  }
+  class RealEstateBuilder {
+    -_title : string
+    -_category : Category?
+    -_settlement : Settlement?
+    -_area : double
+    -_price : decimal
+    +Build() : RealEstateObject
+  }
+  class RealEstateDirector {
+    +BuildCityApartment() : RealEstateObject
+    +BuildCountryHouse() : RealEstateObject
+  }
+  IRealEstateBuilder <|.. RealEstateBuilder
+  RealEstateDirector o--> IRealEstateBuilder : использует
+}
+
+package "labs.Lab08_ChainOfResponsibility (чёрный ящик: классы экв. и границы)" {
+  abstract class SearchHandler {
+    +{abstract} Name : string
+    +SetNext(next) : SearchHandler
+    +Handle(context)
+    #{abstract} Process(context)
+  }
+  class ValidationHandler
+  class PriceFilterHandler
+  class AreaFilterHandler
+  class RoomsFilterHandler
+  class StatusFilterHandler
+  class SearchRequest {
+    +MinPrice : decimal?
+    +MaxPrice : decimal?
+    +MinArea : double?
+    +MaxArea : double?
+    +MinRooms : int?
+    +Status : ObjectStatus?
+  }
+  class SearchContext {
+    +Rejected : bool
+    +RejectionReason : string?
+    +Candidates : List<RealEstateObject>
+    +Log : List<string>
+    +Reject(handler, reason)
+  }
+  class SearchPipeline {
+    +{static} BuildDefault() : SearchHandler
+    +{static} Execute(chain, request, source) : SearchContext
+  }
+  SearchHandler <|-- ValidationHandler
+  SearchHandler <|-- PriceFilterHandler
+  SearchHandler <|-- AreaFilterHandler
+  SearchHandler <|-- RoomsFilterHandler
+  SearchHandler <|-- StatusFilterHandler
+  SearchHandler o--> SearchHandler : _next
+  SearchPipeline ..> SearchHandler : собирает и запускает
+  SearchPipeline ..> SearchContext : создаёт
+  SearchContext o--> SearchRequest
+}
+
+package "labs.Lab10_ObserverState (белый ящик: покрытие ветвей state-машины)" {
+  abstract class ObjectState {
+    +{abstract} Name : string
+    +{abstract} StatusValue : ObjectStatus
+    #Publish(ctx)
+    #Reserve(ctx)
+    #ReleaseReservation(ctx)
+    #Sell(ctx)
+    #Archive(ctx)
+    #Unarchive(ctx)
+    #ChangePrice(ctx, newPrice)
+  }
+  class DraftState
+  class PublishedState
+  class ReservedState
+  class SoldState
+  class ArchivedState
+  class RealEstateContext {
+    +Item : RealEstateObject
+    +State : ObjectState
+    +History : IReadOnlyList<string>
+    +Publish() / Reserve() / Sell()
+    +Archive() / Unarchive()
+    -TransitionTo(next, type, reason)
+    -Reject(from, action)
+    -ChangePriceInternal(newPrice)
+  }
+  class EstatePublisher {
+    +Attach(observer) / Detach(observer)
+    +Announce(type, item, message) : RealEstateEvent
+  }
+  interface INotificationObserver {
+    +Name : string
+    +OnEvent(e : RealEstateEvent)
+  }
+  ObjectState <|-- DraftState
+  ObjectState <|-- PublishedState
+  ObjectState <|-- ReservedState
+  ObjectState <|-- SoldState
+  ObjectState <|-- ArchivedState
+  ObjectState <|-- ObjectStateDefault : «базовые Reject-ветви»
+  RealEstateContext o--> ObjectState : State
+  RealEstateContext --> EstatePublisher : события
+  EstatePublisher o--> INotificationObserver : наблюдатели
+  ObjectState ..> RealEstateContext : TransitionTo/Reject
+}
+
+package "labs.Tests.TestLab01_BlackWhiteBox (xUnit-тесты)" {
+  class BlackBox_BuilderValidationTests {
+    +Build_AllEquivalenceClassesValid_ReturnsConfiguredObject()
+    +Build_MissingRequiredField_RejectedWithSpecificMessage() «[Theory]×5»
+    +Build_AreaBoundaries() «[Theory]×6»
+    +Build_PriceBoundaries() «[Theory]×5»
+    +Build_AllRequiredFieldsMissing_AggregatesAllErrors()
+    +Reset_ClearsPreviousSteps_NextBuildRequiresFullInput()
+  }
+  class BlackBox_ChainFilterTests {
+    +Validation_NegativeBoundaries_Rejected() «[Theory]×4»
+    +Validation_InvertedRanges_Rejected() «[Theory]×2»
+    +Validation_MinEqualsMax_Accepted()
+    +Chain_RejectedAtValidation_FiltersNeverRun()
+    +PriceFilter_BothBoundsSet_KeepsObjectsOnBoundaries()
+    +AreaFilter_BothBoundsSet_KeepsObjectsOnBoundaries()
+    +StatusFilter_OnlyPublishedKept()
+    +FullPipeline_AllCriteria_AppliedInOrder()
+  }
+  class WhiteBox_StateMachineTests {
+    +StateMachine_DecisionTable_CoversEveryBranch() «[Theory]×35»
+    +Constructor_AlwaysStartsInDraft_AndSyncsItemStatus()
+    +FullLifecycle_DraftToArchived_FollowsOnlyAllowedRoute()
+    +ReturnLoop_ArchivedToDraft_ThenRepublished()
+    +ChangePrice_InDraftAndPublished_UpdatesPriceAndHistory()
+  }
+  class Fixtures {
+    +{static} Obj(title, price, area, rooms, status)
+    +{static} PriceSample() / AreaSample() / StatusSample()
+  }
+  BlackBox_BuilderValidationTests ..> RealEstateBuilder : тестирует
+  BlackBox_ChainFilterTests ..> SearchPipeline : тестирует
+  BlackBox_ChainFilterTests ..> Fixtures : данные
+  WhiteBox_StateMachineTests ..> RealEstateContext : тестирует
+  WhiteBox_StateMachineTests ..> EstatePublisher : тестирует
+  WhiteBox_StateMachineTests ..> Fixtures : данные
+}
+
+@enduml

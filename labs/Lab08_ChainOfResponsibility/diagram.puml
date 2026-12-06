@@ -1,0 +1,137 @@
+@startuml Lab08_ChainOfResponsibility
+skinparam classAttributeIconSize 0
+title Лабораторная 08: Chain of Responsibility (цепочка обработчиков поискового запроса)
+
+abstract class SearchHandler <<handler>> {
+  - _next : SearchHandler?
+  + Name : string
+  + SetNext(next : SearchHandler) : SearchHandler
+  + Handle(context : SearchContext) : void
+  # {abstract} Process(context : SearchContext) : void
+}
+
+class ValidationHandler <<concrete handler>> {
+  + Process(context : SearchContext) : void
+}
+
+class PriceFilterHandler <<concrete handler>> {
+  - Range(min : decimal?, max : decimal?) : string
+  + Process(context : SearchContext) : void
+}
+
+class AreaFilterHandler <<concrete handler>> {
+  - Range(min : double?, max : double?) : string
+  + Process(context : SearchContext) : void
+}
+
+class RoomsFilterHandler <<concrete handler, расширение>> {
+  + Process(context : SearchContext) : void
+}
+
+class StatusFilterHandler <<concrete handler>> {
+  + Process(context : SearchContext) : void
+}
+
+class SearchRequest <<request>> {
+  + MinPrice : decimal?
+  + MaxPrice : decimal?
+  + MinArea : double?
+  + MaxArea : double?
+  + MinRooms : int?
+  + Status : ObjectStatus?
+  + ToString() : string
+}
+
+class SearchContext <<context>> {
+  + Request : SearchRequest
+  + Total : int
+  + Candidates : List<RealEstateObject>
+  + Rejected : bool
+  + RejectionReason : string?
+  + Log : List<string>
+  + Reject(handler : string, reason : string) : void
+  + LogStep(handler : string, message : string) : void
+}
+
+class SearchPipeline <<сборка и запуск>> {
+  + {static} BuildDefault() : SearchHandler
+  + {static} Execute(chain : SearchHandler, request : SearchRequest, source : IReadOnlyList<RealEstateObject>) : SearchContext
+}
+
+class Lab08Demo <<client>> {
+  + {static} Run() : void
+  - FullPipelinePart(data : List<RealEstateObject>) : void
+  - PassThroughPart(data : List<RealEstateObject>) : void
+  - RejectionPart(data : List<RealEstateObject>) : void
+  - ExtensionPart(data : List<RealEstateObject>) : void
+  - PrintReport(result : SearchContext, sample : int) : void
+}
+
+class RealEstateObject <<(C,#FF8C69) labs.Core>> {
+  + Title : string
+  + Price : decimal
+  + Area : double
+  + Rooms : int
+  + Status : ObjectStatus
+}
+
+SearchHandler <|-- ValidationHandler
+SearchHandler <|-- PriceFilterHandler
+SearchHandler <|-- AreaFilterHandler
+SearchHandler <|-- RoomsFilterHandler
+SearchHandler <|-- StatusFilterHandler
+
+SearchHandler o--> SearchHandler : _next (преемник)
+ValidationHandler ..> SearchContext : валидирует / отклоняет
+PriceFilterHandler ..> SearchContext : сужает кандидатов
+AreaFilterHandler ..> SearchContext : сужает кандидатов
+RoomsFilterHandler ..> SearchContext : сужает кандидатов
+StatusFilterHandler ..> SearchContext : сужает кандидатов
+
+SearchContext --> SearchRequest : Request
+SearchContext o--> RealEstateObject : Candidates
+
+SearchPipeline ..> SearchHandler : собирает и запускает
+SearchPipeline ..> SearchContext : создаёт
+
+Lab08Demo ..> SearchPipeline : BuildDefault / Execute (части 1–3)
+Lab08Demo ..> ValidationHandler : собирает расширенную цепочку (часть 4)
+Lab08Demo ..> PriceFilterHandler
+Lab08Demo ..> RoomsFilterHandler
+Lab08Demo ..> AreaFilterHandler
+Lab08Demo ..> StatusFilterHandler
+Lab08Demo ..> RealEstateObject : источник SeedData (120 объектов)
+
+note right of SearchHandler
+  Handler:
+  Handle = Process (своя работа),
+  затем — если запрос не отклонён —
+  передача преемнику.
+  Звенья друг о друге не знают.
+end note
+
+note bottom of ValidationHandler
+  Первое звено с правом вето:
+  некорректный запрос
+  (MinPrice > MaxPrice, отрицательные
+  значения) отклоняется, и цепочка
+  останавливается — фильтры
+  не выполняются.
+end note
+
+note bottom of SearchContext
+  Контекст сопровождает запрос:
+  каждое звено сужает Candidates
+  и пишет свой шаг в Log;
+  Rejected/RejectionReason —
+  терминальное решение звена.
+end note
+
+note bottom of RoomsFilterHandler
+  Не входит в стандартную цепочку:
+  подключается клиентом при сборке
+  (часть 4) — демонстрация
+  открытости цепочки для расширения.
+end note
+
+@enduml

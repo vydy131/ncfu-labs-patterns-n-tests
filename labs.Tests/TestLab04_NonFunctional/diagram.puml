@@ -1,0 +1,168 @@
+@startuml
+title Лабораторная 4. Нефункциональное тестирование: тестируемые сущности и тестовые классы
+
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+skinparam shadowing false
+
+package "labs.Core" {
+  class RealEstateObject {
+    +Id : Guid
+    +Title : string
+    +Category : Category
+    +Settlement : Settlement
+    +Price : decimal
+    +Area : double
+    +Status : ObjectStatus
+  }
+  class SeedData {
+    +{static} GenerateObjects(count) : List<RealEstateObject>
+  }
+}
+
+package "labs.Lab05_FacadeFlyweight — фасад" {
+  class RealEstateFacade {
+    +Count : int
+    +Search(query) : IReadOnlyList<RealEstateObject>
+    +Summary() : ListingStatistics
+    +Add(spec) : RealEstateObject
+    +UpdatePrice(id, price) : bool
+    +ExportJson(path) : string
+  }
+  class SearchQuery {
+    +Text : string?
+    +MinPrice / MaxPrice : decimal?
+    +MinArea : double?
+  }
+  class ListingStatistics {
+    +Total : int
+    +TotalPrice : decimal
+    +ByCategory / ByStatus
+  }
+}
+
+package "labs.Lab08_ChainOfResponsibility — цепочка" {
+  abstract class SearchHandler {
+    +Handle(context)
+    +SetNext(next) : SearchHandler
+    #Process(context)
+  }
+  class SearchPipeline {
+    +{static} BuildDefault() : SearchHandler
+    +{static} Execute(chain, request, source) : SearchContext
+  }
+  class SearchContext {
+    +Total : int
+    +Candidates : List<RealEstateObject>
+    +Rejected : bool
+  }
+}
+
+package "labs.Lab11_StrategyTemplate — стратегии" {
+  interface IListingSortStrategy {
+    +Apply(items) : IOrderedEnumerable
+  }
+  class ListingSorter {
+    +SetStrategy(strategy)
+    +Sort(items) : List<RealEstateObject>
+  }
+  interface IPricingStrategy {
+    +Calculate(item, basePrice) : decimal
+  }
+  class PriceCalculator {
+    +SetStrategy(strategy)
+    +Recalculate(items) : IReadOnlyList<PriceQuote>
+  }
+  abstract class ReportTemplate {
+    +Generate(data)
+  }
+}
+
+package "labs.Lab15_Concurrency — конвейер" {
+  class ImportPipeline {
+    +Run(source) : Task<ImportReport>
+  }
+  class PipelineConfig {
+    +ParserWorkers : int
+    +RecalcWorkers : int
+    +BufferCapacity : int
+  }
+  class CsvImportSource {
+    +TotalLines : int
+    +ReadLines() : IEnumerable<RawImportLine>
+  }
+  class ImportReport {
+    +LinesRead / LinesParsed : int
+    +ObjectsRecalculated : int
+    +ThreadsUsed : int
+    +Elapsed : TimeSpan
+  }
+}
+
+package "labs.Tests.TestLab04_NonFunctional — тесты" {
+  class "Performance_FacadeTests" as FacadeTests {
+    +PF-01..PF-05
+  }
+  class "Performance_ChainTests" as ChainTests {
+    +PF-06..PF-07
+  }
+  class "Performance_StrategyTests" as StrategyTests {
+    +PF-08..PF-10
+  }
+  class "Performance_PipelineTests" as PipelineTests {
+    +PF-11
+  }
+  class "StressTests" as StressTests {
+    +ST-01..ST-06
+  }
+  class "ZProtocolTests" as ProtocolTests {
+    +PF-00 : сводка протокола
+  }
+  class Perf {
+    +RunCase(label, iterations, limitMs, action, output)
+    +Measure(action, iterations) : TimeSpan[]
+  }
+  class PerfProtocol {
+    +Add(operation, bestMs, limitMs)
+    +Snapshot() : IReadOnlyList<string>
+  }
+  class PerfData {
+    +BaselineCount = 120
+    +LoadCount = 10 000
+    +ComplexFacadeQuery()
+    +ComplexChainRequest()
+  }
+}
+
+FacadeTests ..> RealEstateFacade : PF-02..05 замер
+FacadeTests ..> SeedData : данные 120 / 10 000
+ChainTests ..> SearchPipeline : PF-06..07 замер
+ChainTests ..> SearchHandler : стандартная цепочка
+ChainTests ..> SearchContext
+StrategyTests ..> ListingSorter : PF-08
+StrategyTests ..> PriceCalculator : PF-09
+StrategyTests ..> ReportTemplate : PF-10
+PipelineTests ..> ImportPipeline : PF-11 замер
+PipelineTests ..> CsvImportSource : 1 525 строк
+PipelineTests ..> PipelineConfig
+StressTests ..> RealEstateFacade : ST-01..03
+StressTests ..> SearchPipeline : ST-02..03
+StressTests ..> ImportPipeline : ST-04..06
+StressTests ..> SeedData : рампа до 400 000
+FacadeTests ..> Perf
+ChainTests ..> Perf
+StrategyTests ..> Perf
+PipelineTests ..> PerfProtocol
+StressTests ..> Perf
+StressTests ..> PerfData
+ProtocolTests ..> PerfProtocol : печатает сводку
+Perf ..> PerfProtocol : строки замеров
+Perf ..> PerfData : объёмы и запросы
+
+note right of Perf
+  Прогрев JIT, затем N прогонов
+  Stopwatch; порог проверяется по
+  лучшему времени (мягкий лимит).
+end note
+
+@enduml

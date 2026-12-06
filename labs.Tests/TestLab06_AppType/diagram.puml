@@ -1,0 +1,99 @@
+@startuml ТестЛаба06_ТестированиеПоТипуПриложения
+title Лабораторная 6 — Тестирование по типу приложения (десктоп/консольное UI)\nтестируемые сущности (консольное меню + демонстрации) и тестовые классы xUnit
+
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+
+' ============================ Консольное приложение ============================
+package "labs (консольное приложение)" #F5F9FF {
+  class "Program.cs" as Program <<top-level statements>> {
+    +demos : (string Title, Action Run)[15]
+    +main() : цикл меню
+    --
+    Console.Clear() / WriteLine(меню)
+    input = Console.ReadLine()
+    null или "0" → выход (исправлено D-01)
+    int.TryParse → 1..15 : demos[n].Run()
+    иначе «Неверный выбор. Нажмите Enter...»
+  }
+  note bottom of Program
+    top-level statements: класса Program
+    с public API нет, из тестов меню
+    не вызывается → UI-сценарии меню
+    проверяются вручную (printf | dotnet run),
+    содержимое пунктов — автоматически
+  end note
+
+  class "LabXXDemo ×15" as LabXXDemo <<static>> {
+    +{static} Run() : void
+    --
+    Lab01Demo … Lab15Demo:
+    печать демонстрации в stdout
+  }
+}
+
+class Console <<System>> {
+  +{static} Out : TextWriter
+  +{static} In : TextReader
+  +{static} SetOut(TextWriter) : void
+  +{static} SetIn(TextReader) : void
+}
+
+' ============================ Тестовые классы ============================
+package "labs.Tests.TestLab06_AppType" #FEF3F2 {
+  class DemoUiTests <<xUnit>> {
+    DT-01…DT-15: пункт меню печатает
+    баннер, разделы «ЧАСТЬ», «Вывод:»,
+    вывод >= 200 символов, без «Ошибка:»
+    DT-16: smoke всех 15 пунктов
+    без исключений
+  }
+  class UiRobustnessTests <<xUnit>> {
+    DT-17: повторный запуск каждого пункта
+    DT-18: демо не читают stdin
+    DT-19: вывод без «Ошибка:»/Exception/
+    стековых кадров «at labs.»
+    DT-20: целостность карты меню 1…15
+    DT-21: отзывчивость < 15 с
+  }
+  class DemoCatalog <<static, helper>> {
+    +{static} All : (int, string, Action)[15]
+    +{static} ExpectedMarkers : Dictionary
+    +{static} MinOutputLength : int = 200
+    +{static} Capture(run) : string
+    --
+    перенаправляет Console.Out
+    в StringWriter, восстанавливает
+  }
+  class ThrowingReader <<stub>> {
+    +Peek() / Read() / ReadLine() :
+    throw InvalidOperationException
+    --
+    «мёртвый» stdin: любое чтение
+    означает зависимость UI от ввода
+  }
+  class Lab06AppTypeCollection <<collection>> {
+    DisableParallelization = true
+    --
+    Console.Out/In глобальны процесса:
+    тесты лабы выполняются строго
+    последовательно
+  }
+}
+
+ThrowingReader --|> TextReader
+
+' ============================ Связи ============================
+Program o-- "15 × Action" LabXXDemo : выбор пункта меню
+Program ..> Console : ReadLine / WriteLine / Clear
+LabXXDemo ..> Console : вывод демонстрации
+
+DemoCatalog ..> LabXXDemo : карта пунктов 1…15
+DemoCatalog ..> Console : SetOut(StringWriter)
+DemoUiTests ..> DemoCatalog : пункты и маркеры
+UiRobustnessTests ..> DemoCatalog : пункты и маркеры
+UiRobustnessTests *-- ThrowingReader : подмена Console.In
+Lab06AppTypeCollection ..> DemoUiTests : последовательный прогон
+Lab06AppTypeCollection ..> UiRobustnessTests : последовательный прогон
+
+@enduml

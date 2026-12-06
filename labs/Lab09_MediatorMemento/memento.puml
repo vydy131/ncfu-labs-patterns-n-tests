@@ -1,0 +1,87 @@
+@startuml Lab09_Memento
+skinparam classAttributeIconSize 0
+set namespaceSeparator none
+
+title Лабораторная 09, паттерн Memento: снимки состояния карточки объекта для отката правок (undo/redo)
+
+package "Memento — снимки состояния для отката" {
+
+  class EditorMemento <<Memento>> {
+    -_title : String
+    -_category : Category
+    -_settlement : Settlement
+    -_address : String
+    -_area : double
+    -_price : decimal
+    -_rooms : int
+    -_status : ObjectStatus
+    ~Label : String
+    ~CreatedAt : DateTimeOffset
+    ~ApplyTo(target: RealEstateObject)
+  }
+
+  class ObjectEditor <<Originator>> {
+    +Target : RealEstateObject
+    +SaveSnapshot(label: String) : EditorMemento
+    +Restore(snapshot: EditorMemento)
+  }
+
+  class SnapshotHistory <<Caretaker>> {
+    -_undo : List<EditorMemento>
+    -_redo : List<EditorMemento>
+    +MaxDepth : int
+    +Count : int
+    +CanUndo : bool
+    +CanRedo : bool
+    +LastEvicted : EditorMemento
+    +Push(snapshot: EditorMemento)
+    +Undo() : EditorMemento
+    +Redo() : EditorMemento
+    +Trace() : IReadOnlyList<String>
+  }
+}
+
+class RealEstateObject <<core>> {
+  +Title : String
+  +Category : Category
+  +Settlement : Settlement
+  +Address : String
+  +Area : double
+  +Price : decimal
+  +Rooms : int
+  +Status : ObjectStatus
+}
+
+class Category <<core>>
+class Settlement <<core>>
+enum ObjectStatus <<core>> {
+  Draft
+  Published
+  Reserved
+  Sold
+  Archived
+}
+
+' --- Связи Memento ---
+ObjectEditor ..> EditorMemento : создаёт и восстанавливает
+SnapshotHistory o-- EditorMemento : хранит, не читая
+ObjectEditor --> RealEstateObject : редактирует
+EditorMemento ..> RealEstateObject : ApplyTo восстанавливает поля
+RealEstateObject --> Category
+RealEstateObject --> Settlement
+RealEstateObject --> ObjectStatus
+
+note right of EditorMemento
+  ~Label / ~CreatedAt / ~ApplyTo — internal:
+  доступны только Originator'у
+  (ObjectEditor), не Caretaker'у
+end note
+
+note bottom of SnapshotHistory
+  Caretaker работает со снимками
+  как с «чёрными ящиками»: стеки
+  undo/redo и ограничение глубины
+  (MaxDepth — вытеснение старых).
+end note
+
+@enduml

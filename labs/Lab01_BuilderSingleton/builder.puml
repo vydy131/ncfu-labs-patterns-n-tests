@@ -1,0 +1,64 @@
+@startuml Lab01_Builder
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+title Лабораторная 01: Строитель (Builder)
+
+package "labs.Core" {
+  class RealEstateObject <<Product>> {
+    +Id : Guid
+    +Title : string
+    +Category : Category
+    +Settlement : Settlement
+    +Address : string
+    +Area : double
+    +Rooms : int
+    +Price : decimal
+    +Status : ObjectStatus
+  }
+}
+
+package "labs.Lab01_BuilderSingleton" {
+
+  interface IRealEstateBuilder <<Builder>> {
+    +WithTitle(title : string) : IRealEstateBuilder
+    +WithCategory(category : Category) : IRealEstateBuilder
+    +WithSettlement(settlement : Settlement) : IRealEstateBuilder
+    +WithAddress(address : string) : IRealEstateBuilder
+    +WithArea(area : double) : IRealEstateBuilder
+    +WithRooms(rooms : int) : IRealEstateBuilder
+    +WithPrice(price : decimal) : IRealEstateBuilder
+    +WithStatus(status : ObjectStatus) : IRealEstateBuilder
+    +Reset() : IRealEstateBuilder
+    +Build() : RealEstateObject
+  }
+
+  class RealEstateBuilder <<ConcreteBuilder>> {
+    -_title : string
+    -_category : Category?
+    -_settlement : Settlement?
+    -_address : string
+    -_area : double
+    -_rooms : int
+    -_price : decimal
+    -_status : ObjectStatus
+    +Build() : RealEstateObject
+  }
+
+  class RealEstateDirector <<Director>> {
+    -_builder : IRealEstateBuilder
+    +BuildCityApartment(...) : RealEstateObject
+    +BuildCountryHouse(...) : RealEstateObject
+    +BuildCommercialSpace(...) : RealEstateObject
+  }
+}
+
+IRealEstateBuilder <|.. RealEstateBuilder
+RealEstateDirector o--> IRealEstateBuilder : поручает построение
+RealEstateBuilder ..> RealEstateObject : Build() создаёт
+
+note bottom of RealEstateBuilder
+  Build() валидирует комплектность:
+  незавершённое построение отклоняется.
+end note
+
+@enduml

@@ -1,0 +1,125 @@
+@startuml Lab11_Strategy
+skinparam classAttributeIconSize 0
+title Лабораторная 11, паттерн Strategy: сортировка каталога (IListingSortStrategy) и ценообразование (IPricingStrategy)
+
+' ============ Стратегии сортировки ============
+interface IListingSortStrategy <<Strategy>> {
+  + Name : string
+  + Description : string
+  + Apply(items : IEnumerable<RealEstateObject>) : IOrderedEnumerable<RealEstateObject>
+}
+
+class PriceSortStrategy <<ConcreteStrategy>> {
+  + Apply(items : IEnumerable<RealEstateObject>) : IOrderedEnumerable<RealEstateObject>
+}
+
+class PriceDescendingSortStrategy <<ConcreteStrategy>> {
+  + Apply(items : IEnumerable<RealEstateObject>) : IOrderedEnumerable<RealEstateObject>
+}
+
+class AreaSortStrategy <<ConcreteStrategy>> {
+  + Apply(items : IEnumerable<RealEstateObject>) : IOrderedEnumerable<RealEstateObject>
+}
+
+class PricePerSquareMeterSortStrategy <<ConcreteStrategy>> {
+  + Apply(items : IEnumerable<RealEstateObject>) : IOrderedEnumerable<RealEstateObject>
+}
+
+class SettlementThenPriceSortStrategy <<ConcreteStrategy>> {
+  + Apply(items : IEnumerable<RealEstateObject>) : IOrderedEnumerable<RealEstateObject>
+}
+
+class ListingSorter <<Context>> {
+  + Strategy : IListingSortStrategy
+  + SetStrategy(strategy : IListingSortStrategy) : void
+  + Sort(items : IEnumerable<RealEstateObject>) : List<RealEstateObject>
+}
+
+' ============ Стратегии ценообразования ============
+interface IPricingStrategy <<Strategy>> {
+  + Name : string
+  + Description : string
+  + Calculate(item : RealEstateObject, basePrice : decimal) : decimal
+}
+
+class MarketRateStrategy <<ConcreteStrategy>> {
+  + Calculate(item : RealEstateObject, basePrice : decimal) : decimal
+}
+
+class RegionalMarkupStrategy <<ConcreteStrategy>> {
+  - _markupPercent : decimal
+  - _discountPercent : decimal
+  - _populationThreshold : int
+  + Calculate(item : RealEstateObject, basePrice : decimal) : decimal
+}
+
+class FlashSaleStrategy <<ConcreteStrategy>> {
+  - _discountPercent : decimal
+  + Calculate(item : RealEstateObject, basePrice : decimal) : decimal
+}
+
+class UrgentSaleStrategy <<ConcreteStrategy>> {
+  - _discountPercent : decimal
+  + Calculate(item : RealEstateObject, basePrice : decimal) : decimal
+}
+
+class PriceQuote <<readonly, результат_пересчёта>> {
+  + Item : RealEstateObject
+  + BasePrice : decimal
+  + FinalPrice : decimal
+  + DeltaPercent : decimal
+}
+
+class PriceCalculator <<Context>> {
+  + Strategy : IPricingStrategy
+  + SetStrategy(strategy : IPricingStrategy) : void
+  + Recalculate(items : IEnumerable<RealEstateObject>) : IReadOnlyList<PriceQuote>
+}
+
+class RealEstateObject <<(C,#FF8C69) labs.Core>> {
+  + Title : string
+  + Area : double
+  + Price : decimal
+  + Category : Category
+  + Settlement : Settlement
+}
+
+' ---------- связи Strategy (сортировка) ----------
+IListingSortStrategy <|.. PriceSortStrategy
+IListingSortStrategy <|.. PriceDescendingSortStrategy
+IListingSortStrategy <|.. AreaSortStrategy
+IListingSortStrategy <|.. PricePerSquareMeterSortStrategy
+IListingSortStrategy <|.. SettlementThenPriceSortStrategy
+ListingSorter o--> IListingSortStrategy : Strategy (подменяется на лету)
+ListingSorter ..> RealEstateObject : упорядочивает
+
+' ---------- связи Strategy (ценообразование) ----------
+IPricingStrategy <|.. MarketRateStrategy
+IPricingStrategy <|.. RegionalMarkupStrategy
+IPricingStrategy <|.. FlashSaleStrategy
+IPricingStrategy <|.. UrgentSaleStrategy
+PriceCalculator o--> IPricingStrategy : Strategy (подменяется на лету)
+PriceCalculator ..> PriceQuote : создаёт
+PriceQuote o--> RealEstateObject : Item
+
+note right of ListingSorter
+  Context работает только через
+  интерфейс стратегии: SetStrategy
+  меняет алгоритм в рантайме,
+  контекстный код не изменяется.
+end note
+
+note right of PriceCalculator
+  Пересчёт не мутирует данные:
+  возвращаются котировки
+  PriceQuote с дельтой в процентах.
+end note
+
+note right of RealEstateObject
+  Используется также каркасом отчётов
+  (Template Method) — см. template.puml:
+  ListingSorter и PriceCalculator служат
+  внешними зависимостями шага SelectData.
+end note
+
+@enduml

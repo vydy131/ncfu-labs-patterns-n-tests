@@ -1,0 +1,78 @@
+@startuml Lab02_AbstractFactory
+skinparam classAttributeIconSize 0
+title Лабораторная 02: Абстрактная фабрика (Abstract Factory)
+
+interface IReportFactory <<abstract factory>> {
+  + FormatName : string
+  + CreateHeader() : IReportHeader
+  + CreateRow() : IReportRow
+  + CreateFooter() : IReportFooter
+}
+
+interface IReportHeader <<abstract product>> {
+  + Render(title : string) : string
+}
+interface IReportRow <<abstract product>> {
+  + Render(item : RealEstateObject) : string
+}
+interface IReportFooter <<abstract product>> {
+  + Render(objectCount : int, totalPrice : decimal) : string
+}
+
+class TextReportFactory <<concrete factory>>
+class CsvReportFactory <<concrete factory>>
+
+class TextReportHeader <<concrete product>>
+class TextReportRow <<concrete product>>
+class TextReportFooter <<concrete product>>
+
+class CsvReportHeader <<concrete product>>
+class CsvReportRow <<concrete product>>
+class CsvReportFooter <<concrete product>>
+
+IReportFactory <|.. TextReportFactory
+IReportFactory <|.. CsvReportFactory
+
+IReportHeader <|.. TextReportHeader
+IReportRow <|.. TextReportRow
+IReportFooter <|.. TextReportFooter
+
+IReportHeader <|.. CsvReportHeader
+IReportRow <|.. CsvReportRow
+IReportFooter <|.. CsvReportFooter
+
+TextReportFactory ..> TextReportHeader : creates
+TextReportFactory ..> TextReportRow : creates
+TextReportFactory ..> TextReportFooter : creates
+
+CsvReportFactory ..> CsvReportHeader : creates
+CsvReportFactory ..> CsvReportRow : creates
+CsvReportFactory ..> CsvReportFooter : creates
+
+class ReportGenerator <<client>> {
+  - factory : IReportFactory
+  + Generate(title : string, objects : IReadOnlyCollection<RealEstateObject>) : string
+}
+ReportGenerator o--> IReportFactory
+ReportGenerator ..> IReportHeader : uses
+ReportGenerator ..> IReportRow : uses
+ReportGenerator ..> IReportFooter : uses
+
+' ===================== Ядро =====================
+
+class RealEstateObject <<(C,#FF8C69) labs.Core>> {
+  + Id : Guid
+  + Title : string
+  + Category : Category
+  + Settlement : Settlement
+  + Address : string
+  + Area : double
+  + Price : decimal
+  + Rooms : int
+  + Status : ObjectStatus
+}
+
+IReportRow ..> RealEstateObject : форматирует
+ReportGenerator ..> RealEstateObject : читает данные
+
+@enduml

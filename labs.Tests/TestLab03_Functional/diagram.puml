@@ -1,0 +1,181 @@
+@startuml Лаб03_ФункциональноеТестирование
+' ЛАБОРАТОРНАЯ 3: функциональное тестирование (6 уровней)
+' Сверху — тестируемые сущности, снизу — xUnit-тестовые классы
+
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+
+package "labs.Core (модульное: изоляция единиц ядра)" {
+  class SeedData {
+    +{static} Categories() : List<Category>
+    +{static} Settlements() : List<Settlement>
+    +{static} GenerateObjects(count = 120) : List<RealEstateObject>
+    «детерминизм: Random seed 42»
+  }
+  class JsonStore {
+    +{static} Save(path, items)
+    +{static} Load(path) : List<RealEstateObject>
+    «round-trip без потерь»
+  }
+  class RealEstateObject {
+    +Id : Guid
+    +Title / Address : string
+    +Area : double / Price : decimal
+    +Rooms : int
+    +Status : ObjectStatus
+  }
+  class Category {
+    +Id : int
+    +Name : string
+  }
+  class Settlement {
+    +Id : int
+    +Name / Region : string
+    +Population : int
+  }
+  enum ObjectStatus {
+    Draft
+    Published
+    Reserved
+    Sold
+    Archived
+  }
+  RealEstateObject o--> Category
+  RealEstateObject o--> Settlement
+  RealEstateObject --> ObjectStatus
+  SeedData ..> RealEstateObject : создаёт
+  JsonStore ..> RealEstateObject : сохраняет/загружает
+}
+
+package "labs.Lab14_RepositoryUoW (интеграционное: commit/rollback через файл)" {
+  interface IRealEstateRepository {
+    +GetAll() / GetById(id)
+    +Add(item) / Update(item) / Delete(id)
+    +Count : int
+  }
+  class JsonRealEstateRepository {
+    +DiskReads / DiskWrites : int
+    «автокоммит: каждая операция пишет файл»
+  }
+  interface IUnitOfWork {
+    +RealEstates : IRealEstateRepository
+    +ChangeLog : IReadOnlyList<ChangeEntry>
+    +PendingChanges / DiskWrites : int
+    +Commit()
+    +Rollback()
+  }
+  class JsonUnitOfWork {
+    -_snapshot : List<RealEstateObject>
+    -_tempPath : string
+    +CommitFailureHook : Action?
+    «двухфазный Commit: temp-файл → атомарный Move»
+  }
+  class UnitOfWorkRealEstateRepository {
+    «пишет только в память, журнал в UoW»
+  }
+  class ChangeEntry {
+    +Kind : ChangeKind
+    +Before / After : RealEstateObject?
+  }
+  enum ChangeKind {
+    Added
+    Updated
+    Deleted
+  }
+  IRealEstateRepository <|.. JsonRealEstateRepository
+  IRealEstateRepository <|.. UnitOfWorkRealEstateRepository
+  IUnitOfWork <|.. JsonUnitOfWork
+  JsonUnitOfWork o--> UnitOfWorkRealEstateRepository
+  JsonUnitOfWork ..> JsonStore : читает/пишет файл
+  UnitOfWorkRealEstateRepository --> ChangeEntry : регистрирует
+  ChangeEntry --> ChangeKind
+}
+
+package "labs.Lab05_FacadeFlyweight (интеграционное: CRUD → поиск → экспорт)" {
+  class RealEstateFacade {
+    +Add(spec) / UpdatePrice() / UpdateStatus() / Delete()
+    +Find(id) / Search(query) / Summary()
+    +ExportJson(path) / ExportTextReport(path)
+    «единая точка входа, централизованная валидация»
+  }
+  class SharedReferenceFactory {
+    +GetCategory(id) / GetSettlement(id)
+    +CreateListing(...) : RealEstateObject
+    «приспособленцы: разделяемые Category/Settlement»
+  }
+  class ListingSpec
+  class SearchQuery {
+    +Text / CategoryId / SettlementId
+    +Status / MinPrice / MaxPrice / MinArea
+  }
+  class ListingStatistics {
+    +Total / TotalPrice / TotalArea
+    +ByCategory / ByStatus
+  }
+  RealEstateFacade ..> ListingSpec : принимает
+  RealEstateFacade ..> SearchQuery : принимает
+  RealEstateFacade ..> ListingStatistics : возвращает
+  RealEstateFacade o--> SharedReferenceFactory
+  SharedReferenceFactory ..> SeedData : справочники
+  RealEstateFacade ..> JsonStore : экспорт JSON
+}
+
+package "labs.Tests.TestLab03_Functional (xUnit-тесты, 35 кейсов)" {
+  class ModuleTests_SeedData {
+    «модульное»
+    +FT-U1/U2: справочники
+    +FT-U3…U6: детерминизм [Theory]
+  }
+  class ModuleTests_JsonStore {
+    «модульное»
+    +FT-U7/U8: round-trip
+    +FT-U9…U11: файловые контракты
+  }
+  class IntegrationTests_RepositoryUoW {
+    «интеграционное»
+    +FT-I1a…I1g: commit/rollback/failure
+  }
+  class IntegrationTests_Facade {
+    «интеграционное»
+    +FT-I2a…I2c: CRUD→поиск→экспорт
+  }
+  class SystemTests_EndToEnd {
+    «системное»
+    +FT-S1: 120 → фильтр → отчёт
+    +FT-S2: транзакции через сессии
+  }
+  class SmokeTests {
+    «smoke»
+    +FT-SM1…SM4: критические функции
+  }
+  class AcceptanceRegressionTests {
+    «приёмочное / регрессионное»
+    +FT-A1/A2: критерии приёмки
+    +FT-R1/R2: контрольный набор
+  }
+  class Fixtures {
+    +{static} MakeObject() / Copy()
+    +{static} InTempDir(body)
+    +{static} AssertObjectsEqual(…, compareIds)
+  }
+}
+
+ModuleTests_SeedData ..> SeedData : тестирует
+ModuleTests_JsonStore ..> JsonStore : тестирует
+ModuleTests_JsonStore ..> Fixtures : данные
+IntegrationTests_RepositoryUoW ..> JsonUnitOfWork : тестирует
+IntegrationTests_RepositoryUoW ..> JsonRealEstateRepository : тестирует
+IntegrationTests_Facade ..> RealEstateFacade : тестирует
+IntegrationTests_Facade ..> Fixtures : данные
+SystemTests_EndToEnd ..> SeedData : сквозной сценарий
+SystemTests_EndToEnd ..> JsonUnitOfWork : сквозной сценарий
+SystemTests_EndToEnd ..> RealEstateFacade : сквозной сценарий
+SmokeTests ..> SeedData : smoke
+SmokeTests ..> JsonStore : smoke
+SmokeTests ..> RealEstateFacade : smoke
+SmokeTests ..> JsonUnitOfWork : smoke
+AcceptanceRegressionTests ..> RealEstateFacade : приёмка
+AcceptanceRegressionTests ..> JsonUnitOfWork : регресс
+AcceptanceRegressionTests ..> Fixtures : данные
+
+@enduml

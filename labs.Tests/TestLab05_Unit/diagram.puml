@@ -1,0 +1,270 @@
+@startuml Лаб05_UnitТестирование
+' ЛАБОРАТОРНАЯ 5: unit-тестирование (AAA, [Theory], изоляция)
+' Сверху — тестируемые юниты (4 модуля паттернов + ядро),
+' снизу — изолированные xUnit-тесты и минимальные фикстуры.
+
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+
+package "labs.Core (доменное ядро)" {
+  class RealEstateObject {
+    +Id : Guid
+    +Title : string
+    +Category : Category
+    +Settlement : Settlement
+    +Address : string
+    +Area : double
+    +Price : decimal
+    +Rooms : int
+    +Status : ObjectStatus
+  }
+  class Category {
+    +Id : int
+    +Name : string
+  }
+  class Settlement {
+    +Id : int
+    +Name : string
+    +Region : string
+    +Population : int
+  }
+  enum ObjectStatus {
+    Draft
+    Published
+    Reserved
+    Sold
+    Archived
+  }
+  RealEstateObject --> Category
+  RealEstateObject --> Settlement
+  RealEstateObject --> ObjectStatus
+}
+
+package "labs.Lab01_BuilderSingleton (юнит: валидация Build)" {
+  interface IRealEstateBuilder {
+    +WithTitle(title) : IRealEstateBuilder
+    +WithCategory(category) : IRealEstateBuilder
+    +WithSettlement(settlement) : IRealEstateBuilder
+    +WithAddress(address) : IRealEstateBuilder
+    +WithArea(area) : IRealEstateBuilder
+    +WithRooms(rooms) : IRealEstateBuilder
+    +WithPrice(price) : IRealEstateBuilder
+    +WithStatus(status) : IRealEstateBuilder
+    +Reset() : IRealEstateBuilder
+    +Build() : RealEstateObject
+  }
+  class RealEstateBuilder {
+    -_title : string
+    -_category : Category?
+    -_settlement : Settlement?
+    -_address : string
+    -_area : double
+    -_rooms : int
+    -_price : decimal
+    -_status : ObjectStatus
+    +Build() : RealEstateObject «валидация 6 правил»
+  }
+  IRealEstateBuilder <|.. RealEstateBuilder
+  RealEstateBuilder ..> RealEstateObject : создаёт
+}
+
+package "labs.Lab04_CompositeDecorator (юнит: арифметика декораторов)" {
+  interface IPriceComponent {
+    +Source : RealEstateObject
+    +GetFinalPrice() : decimal
+    +Describe() : string
+  }
+  class BasePrice
+  abstract class PriceDecorator {
+    +Inner : IPriceComponent
+  }
+  class CommissionDecorator {
+    -_rate : decimal «по умолчанию 5 %»
+  }
+  class TaxDecorator {
+    -_rate : decimal «по умолчанию 1 %»
+  }
+  class DiscountDecorator {
+    -_rate : decimal «по умолчанию 10 %»
+  }
+  IPriceComponent <|.. BasePrice
+  IPriceComponent <|.. PriceDecorator
+  PriceDecorator <|-- CommissionDecorator
+  PriceDecorator <|-- TaxDecorator
+  PriceDecorator <|-- DiscountDecorator
+  PriceDecorator o--> IPriceComponent : Inner (композиция цепочки)
+  IPriceComponent --> RealEstateObject : Source
+}
+
+package "labs.Lab11_StrategyTemplate (юнит: стратегии сортировки и цен)" {
+  interface IListingSortStrategy {
+    +Name : string
+    +Description : string
+    +Apply(items) : IOrderedEnumerable<RealEstateObject>
+  }
+  class PriceSortStrategy
+  class PriceDescendingSortStrategy
+  class AreaSortStrategy
+  class PricePerSquareMeterSortStrategy
+  class SettlementThenPriceSortStrategy
+  class ListingSorter {
+    +Strategy : IListingSortStrategy
+    +SetStrategy(strategy)
+    +Sort(items) : List<RealEstateObject>
+  }
+  interface IPricingStrategy {
+    +Name : string
+    +Description : string
+    +Calculate(item, basePrice) : decimal
+  }
+  class MarketRateStrategy
+  class RegionalMarkupStrategy {
+    -_markupPercent / _discountPercent
+    -_populationThreshold : int
+  }
+  class FlashSaleStrategy
+  class UrgentSaleStrategy
+  class PriceQuote {
+    +Item / BasePrice / FinalPrice
+    +DeltaPercent : decimal
+  }
+  class PriceCalculator {
+    +Strategy : IPricingStrategy
+    +SetStrategy(strategy)
+    +Recalculate(items) : IReadOnlyList<PriceQuote>
+  }
+  IListingSortStrategy <|.. PriceSortStrategy
+  IListingSortStrategy <|.. PriceDescendingSortStrategy
+  IListingSortStrategy <|.. AreaSortStrategy
+  IListingSortStrategy <|.. PricePerSquareMeterSortStrategy
+  IListingSortStrategy <|.. SettlementThenPriceSortStrategy
+  ListingSorter o--> IListingSortStrategy : Strategy (подмена на лету)
+  IPricingStrategy <|.. MarketRateStrategy
+  IPricingStrategy <|.. RegionalMarkupStrategy
+  IPricingStrategy <|.. FlashSaleStrategy
+  IPricingStrategy <|.. UrgentSaleStrategy
+  PriceCalculator o--> IPricingStrategy : Strategy (подмена на лету)
+  PriceCalculator ..> PriceQuote : создаёт
+}
+
+package "labs.Lab07_CommandIterator (юнит: команды undo/redo)" {
+  interface IUndoableCommand {
+    +Name : string
+    +Execute()
+    +Undo()
+  }
+  class AddCommand
+  class EditCommand {
+    -Snapshot «мини-Memento (Price, Status)»
+  }
+  class DeleteCommand {
+    -_removedIndex : int «позиция для точного отката»
+    -_removed : RealEstateObject?
+  }
+  class CommandInvoker {
+    -_undoStack / _redoStack
+    -_log : List<string>
+    +CanUndo / CanRedo : bool
+    +ExecutedCount / UndoneCount / RedoneCount : int
+    +Log : IReadOnlyList<string>
+    +Execute(command) «очищает redo-стек»
+    +Undo() : bool
+    +Redo() : bool
+  }
+  class RealEstateCollection <<Receiver>> {
+    +Count : int
+    +Find(id) / IndexOf(id)
+    +Add(item) / Insert(index, item) / RemoveAt(index)
+  }
+  IUndoableCommand <|.. AddCommand
+  IUndoableCommand <|.. EditCommand
+  IUndoableCommand <|.. DeleteCommand
+  CommandInvoker o--> IUndoableCommand : стеки undo/redo
+  AddCommand --> RealEstateCollection
+  EditCommand --> RealEstateCollection
+  DeleteCommand --> RealEstateCollection
+}
+
+package "labs.Tests.TestLab05_Unit (изолированные xUnit-тесты, AAA)" {
+  class Unit_BuilderValidationTests <<11 тестов / 29 кейсов>> {
+    +Build_AllStepsValid_ReturnsObjectWithExactlyThoseValues() «[Theory]×3»
+    +Build_TwiceFromSameSteps_ReturnsIndependentInstances()
+    +WithSteps_ReturnSameBuilderInstance_FluentChainContract()
+    +Build_RequiredFieldOmitted_RejectedWithConcreteMessage() «[Theory]×5»
+    +Build_TitleBlank_Rejected() «[Theory]×3»
+    +Build_AddressBlank_Rejected() «[Theory]×2»
+    +Build_AreaBoundaries() «[Theory]×5»
+    +Build_PriceBoundaries() «[Theory]×4»
+    +Build_AllRequiredFieldsOmitted_AggregatesAllErrorsInOneMessage()
+    +Reset_ClearsAccumulatedSteps_NextBuildStartsFromScratch()
+    +Build_RoomsPassedThroughWithoutValidation() «[Theory]×3»
+  }
+  class Unit_PriceDecoratorTests <<14 тестов / 28 кейсов>> {
+    +BasePrice_ReturnsSourcePriceUntouched() «[Theory]×3»
+    +Commission_AddsPercentOfInnerPrice() «[Theory]×4»
+    +Tax_AddsPercentOfInnerPrice() «[Theory]×4»
+    +Discount_SubtractsPercentOfInnerPrice() «[Theory]×5»
+    +*_DefaultConstructor_Uses...() «3 [Fact]»
+    +Commission_Describe_MentionsOwnRate() «[Theory]×2»
+    +Composition_* «4 теста: последовательность, 3 декоратора, порядок, Source»
+    +Composition_Describe_ListsAllRulesInApplicationOrder()
+  }
+  class Unit_SortStrategyTests <<11 тестов / 19 кейсов>> {
+    +PriceSort_ReturnsAscendingByPrice()
+    +PriceDescendingSort_ReturnsDescendingByPrice()
+    +AreaSort_ReturnsDescendingByArea()
+    +PricePerSquareMeterSort_ReturnsAscendingByPricePerSquareMeter()
+    +SettlementThenPriceSort_GroupsBySettlementNameThenSortsByPrice()
+    +PriceSort_EqualPrices_PreservesOriginalRelativeOrder()
+    +Sort_EmptyInput_ReturnsEmptyList() «[Theory: 5 стратегий]»
+    +Strategy_HasNonEmptyNameAndDescription() «[Theory: 5 стратегий]»
+    +Sorter_UsesStrategyGivenInConstructor()
+    +SetStrategy_ReplacesAlgorithmAtRuntime()
+    +Sort_DoesNotMutateSourceCollection()
+  }
+  class Unit_PricingStrategyTests <<10 тестов / 31 кейс>> {
+    +Calculate_MarketRate_IsAreaTimesCategoryRate() «[Theory]×6»
+    +Calculate_RegionalMarkup_DependsOnPopulationThreshold() «[Theory]×5»
+    +Calculate_FlashSale_DiscountsOnlyGarageAndLand() «[Theory]×5»
+    +Calculate_FlashSale_CustomDiscountPercent() «[Theory]×2»
+    +Calculate_UrgentSale_AppliesDiscountToWholeCatalog() «[Theory]×4»
+    +DeltaPercent_IsSignedRelativeChangeRoundedToTenth() «[Theory]×5»
+    +Recalculate_* «3 [Fact]: структура, итог по стратегии, без мутаций»
+    +SetStrategy_ChangesResultsOfNextRecalculation()
+  }
+  class Unit_CommandUndoRedoTests <<25 тестов / 29 кейсов>> {
+    +AddCommand: Execute/Undo/Name «3 теста»
+    +EditCommand: Price/Status/Both + Undo «6 [Fact]»
+    +Execute_NullArgument_MeansFieldIsUntouched() «[Theory]×3»
+    +EditCommand: safeguard-ветви «3 [Fact]»
+    +DeleteCommand: Execute/Undo позиция/двойной Undo «3 [Fact]»
+    +DeleteCommand: safeguard-ветви «2 [Fact]»
+    +CommandInvoker: Undo/Redo на пустой истории «2 [Fact]»
+    +FullCycle_ExecuteUndoRedo_RestoresAndReappliesState() «[Theory]×2»
+    +Execute_AfterUndo_ClearsRedoBranch()
+    +Counters_TrackExecutedUndoneRedoneIndependently()
+    +Log_RecordsOperationsInChronologicalOrder()
+  }
+  class Fixtures <<минимальные фабрики данных>> {
+    +{static} Apartment..Office : Category
+    +{static} MegaCity / SmallTown / AlfaCity / BetaCity : Settlement
+    +{static} Obj(title, price, area, ...) : RealEstateObject
+    +{static} Collection(params items) : RealEstateCollection
+  }
+}
+
+Unit_BuilderValidationTests ..> RealEstateBuilder : тестирует
+Unit_PriceDecoratorTests ..> BasePrice : тестирует цепочки
+Unit_SortStrategyTests ..> ListingSorter : тестирует
+Unit_SortStrategyTests ..> IListingSortStrategy : тестирует
+Unit_PricingStrategyTests ..> PriceCalculator : тестирует
+Unit_PricingStrategyTests ..> IPricingStrategy : тестирует
+Unit_CommandUndoRedoTests ..> CommandInvoker : тестирует
+Unit_CommandUndoRedoTests ..> IUndoableCommand : тестирует
+Unit_BuilderValidationTests ..> Fixtures
+Unit_PriceDecoratorTests ..> Fixtures
+Unit_SortStrategyTests ..> Fixtures
+Unit_PricingStrategyTests ..> Fixtures
+Unit_CommandUndoRedoTests ..> Fixtures
+
+@enduml

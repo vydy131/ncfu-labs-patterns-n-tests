@@ -1,0 +1,41 @@
+@startuml Lab01_Singleton
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+title Лабораторная 01: Одиночка (Singleton)
+
+package "labs.Lab01_BuilderSingleton" {
+
+  class AppSettings <<Singleton>> {
+    -{static} SingleInstance : Lazy<AppSettings>
+    +{static} Instance : AppSettings
+    -AppSettings()
+    +DataPath : string
+    +SettingsFileName : string
+    +Currency : string
+    +ExchangeRate : decimal
+    +PageSize : int
+    +AutoSave : bool
+    +Language : string
+    +LogFileName : string
+    +PremiumMarkupPercent : int
+    +SettingsFilePath : string
+    +Save() : void
+    +Load() : void
+  }
+
+  class DataDirectory <<helper>> {
+    +{static} Root : string
+    +{static} FileFor(fileName : string) : string
+    +{static} EnsureExists() : string
+  }
+}
+
+DataDirectory ..> AppSettings : читает Instance
+
+note right of AppSettings
+  Закрытый конструктор + Lazy<T>:
+  единственный лениво создаваемый
+  потокобезопасный экземпляр.
+end note
+
+@enduml

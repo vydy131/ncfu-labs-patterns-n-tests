@@ -1,0 +1,68 @@
+@startuml Lab05_Flyweight
+skinparam classAttributeIconSize 0
+title Лабораторная 05, часть 1: Flyweight (разделяемые справочники Category / Settlement)
+
+class SharedReferenceFactory <<flyweight factory>> {
+  - _categories : Dictionary<int, Category>
+  - _settlements : Dictionary<int, Settlement>
+  - _categoryRequests : int
+  - _settlementRequests : int
+  + UniqueCategories : int
+  + UniqueSettlements : int
+  + CategoryRequests : int
+  + SettlementRequests : int
+  + CategoryCopiesAvoided : int
+  + SettlementCopiesAvoided : int
+  + GetCategory(id : int) : Category
+  + GetSettlement(id : int) : Settlement
+  + CreateListing(title, categoryId, settlementId, address, area, price, rooms, status) : RealEstateObject
+}
+
+class "labs.Core.Category" as Category <<flyweight>> {
+  + Id : int
+  + Name : string
+}
+class "labs.Core.Settlement" as Settlement <<flyweight>> {
+  + Id : int
+  + Name : string
+  + Region : string
+  + Population : int
+}
+
+SharedReferenceFactory o--> Category : кэш по Id, один экземпляр
+SharedReferenceFactory o--> Settlement : кэш по Id, один экземпляр
+
+note right of SharedReferenceFactory
+  FlyweightFactory: GetCategory/GetSettlement
+  создают экземпляр не более одного раза.
+  120 объявлений ссылаются на 6 категорий
+  и 12 посёлков вместо 240 копий.
+  Счётчики показывают «несозданные» копии.
+end note
+
+class RealEstateObject <<(C,#FF8C69) labs.Core, context>> {
+  + Id : Guid
+  + Title : string
+  + Address : string
+  + Area : double
+  + Price : decimal
+  + Rooms : int
+  + Status : ObjectStatus
+  + Category : Category
+  + Settlement : Settlement
+}
+
+RealEstateObject o--> Category : разделяемая ссылка
+RealEstateObject o--> Settlement : разделяемая ссылка
+
+note right of RealEstateObject
+  Контекст приспособленца: уникальные поля
+  (заголовок, адрес, цена…) — в самом объекте,
+  справочные данные — общие экземпляры
+  Category/Settlement из фабрики.
+end note
+
+class Lab05Demo <<client>>
+Lab05Demo ..> SharedReferenceFactory : строит портфель через фабрику
+
+@enduml

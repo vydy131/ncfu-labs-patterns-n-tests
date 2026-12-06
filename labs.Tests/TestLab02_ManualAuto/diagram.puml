@@ -1,0 +1,240 @@
+@startuml ТестЛаба02_РучноеИАвтоматизированное
+title Лабораторная 2 — Ручное и автоматизированное тестирование\nтестируемые сущности (public API) и тестовые классы xUnit
+
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+
+' ============================ Доменное ядро ============================
+package "labs.Core (ядро)" #F5F9FF {
+  class RealEstateObject {
+    +Guid Id
+    +string Title
+    +Category Category
+    +Settlement Settlement
+    +string Address
+    +double Area
+    +decimal Price
+    +int Rooms
+    +ObjectStatus Status
+  }
+  class Category <<record>> {
+    +int Id
+    +string Name
+  }
+  class Settlement <<record>> {
+    +int Id
+    +string Name
+    +string Region
+    +int Population
+  }
+  enum ObjectStatus {
+    Draft
+    Published
+    Reserved
+    Sold
+    Archived
+  }
+  class SeedData <<static>> {
+    +Categories() : List<Category>
+    +Settlements() : List<Settlement>
+    +GenerateObjects(count = 120) : List<RealEstateObject>
+  }
+  class JsonStore <<static>> {
+    +Save(path, items) : void
+    +Load(path) : List<RealEstateObject>
+  }
+}
+
+' ============================ Lab05: Facade ============================
+package "labs.Lab05_FacadeFlyweight" #F1FBF4 {
+  class RealEstateFacade {
+    +Count : int
+    +Add(spec : ListingSpec) : RealEstateObject
+    +UpdatePrice(id, newPrice) : bool
+    +UpdateStatus(id, newStatus) : bool
+    +Delete(id) : bool
+    +Find(id) : RealEstateObject?
+    +Search(query) : IReadOnlyList<RealEstateObject>
+    +Summary() : ListingStatistics
+    +ExportJson(path) : string
+    +ExportTextReport(path, title) : string
+  }
+  class ListingSpec <<record>> {
+    +Title
+    +CategoryId
+    +SettlementId
+    +Address
+    +Area
+    +Price
+    +Rooms
+    +Status
+  }
+  class SearchQuery <<record>> {
+    +Text? : string
+    +CategoryId? : int
+    +SettlementId? : int
+    +Status? : ObjectStatus
+    +MinPrice? : decimal
+    +MaxPrice? : decimal
+    +MinArea? : double
+    +{static} All : SearchQuery
+  }
+  class ListingStatistics <<record>> {
+    +Total : int
+    +TotalPrice : decimal
+    +TotalArea : double
+    +ByCategory
+    +ByStatus
+  }
+}
+
+' ============================ Lab07: Command + Iterator ============================
+package "labs.Lab07_CommandIterator" #FFF8EC {
+  interface IUndoableCommand {
+    +Name : string
+    +Execute() : void
+    +Undo() : void
+  }
+  class AddCommand {
+    +Execute() : void
+    +Undo() : void
+  }
+  class EditCommand {
+    -Snapshot? _before
+    +Execute() : void
+    +Undo() : void
+  }
+  class DeleteCommand {
+    -int _removedIndex
+    +Execute() : void
+    +Undo() : void
+  }
+  class CommandInvoker <<Invoker>> {
+    +ExecutedCount : int
+    +UndoneCount : int
+    +RedoneCount : int
+    +Log : IReadOnlyList<string>
+    +CanUndo : bool
+    +CanRedo : bool
+    +Execute(command) : void
+    +Undo() : bool
+    +Redo() : bool
+  }
+  class RealEstateCollection <<Receiver / Aggregate>> {
+    +Count : int
+    +Find(id) : RealEstateObject?
+    +IndexOf(id) : int
+    +Add(item) : void
+    +Insert(index, item) : void
+    +RemoveAt(index) : RealEstateObject
+    +CreateFilteredIterator(filter?) : IFilteredIterator<RealEstateObject>
+  }
+  interface "IFilteredIterator<T>" as IFilteredIterator {
+    +Current : T?
+    +MoveNext() : bool
+    +Reset() : void
+    +Examined : int
+    +Matched : int
+    +FilterCount : int
+    +And(predicate) : IFilteredIterator<T>
+  }
+  class "FilteredIterator<T>" as FilteredIterator <<ConcreteIterator>> {
+  }
+}
+
+' ============================ Демонстрации меню ============================
+package "labs.LabXX_* (демо меню)" #FDF2F8 {
+  class Lab05Demo <<static>> {
+    +{static} Run() : void
+  }
+  class Lab07Demo <<static>> {
+    +{static} Run() : void
+  }
+  note bottom of Lab05Demo
+    Все 15 классов LabXXDemo.Run()
+    вызываются из меню Program.cs —
+    ручной smoke (MC-06) и
+    автоматизированный smoke (DemoRunTests)
+  end note
+}
+
+' ============================ Тестовые классы ============================
+package "labs.Tests.TestLab02_ManualAuto (тестирующий код)" #FEF3F2 {
+  class FacadeScenarioTests <<xUnit>> {
+    TC-01 Add: корректное объявление
+    TC-02 Валидация Add (9 кейсов)
+    TC-03 UpdatePrice/Status/Delete/Find
+    TC-04 Search: 5 сценариев фильтров
+    TC-05 Summary: сходимость итогов
+    TC-06 Экспорт JSON + текстовый отчёт
+  }
+  class CommandUndoRedoTests <<xUnit>> {
+    TC-07 Команды Add/Edit/Delete,
+    Undo/Redo, журнал, счётчики,
+    очистка redo-стека (12 тестов)
+  }
+  class FilteredIteratorTests <<xUnit>> {
+    TC-08 Фильтр, цепочка And,
+    Reset, Examined/Matched (7 тестов)
+  }
+  class CoreDataTests <<xUnit>> {
+    TC-09 SeedData: состав и
+    детерминизм; JsonStore:
+    round-trip, нет файла (6 тестов)
+  }
+  class DemoRunTests <<xUnit>> {
+    MC-06/07/08 (авто): Lab05Demo.Run(),
+    Lab07Demo.Run(), все 15 демо (smoke)
+    с перехватом Console.Out
+  }
+  class Fixtures <<static, helper>> {
+    +MakeObject(...) : RealEstateObject
+    +MakePortfolio() : List<RealEstateObject>
+    +NewTempDir() : string
+  }
+}
+
+' ============================ Связи домена ============================
+RealEstateObject o-- Category
+RealEstateObject o-- Settlement
+RealEstateObject .. ObjectStatus
+SeedData ..> RealEstateObject : генерирует
+SeedData ..> Category
+SeedData ..> Settlement
+JsonStore ..> RealEstateObject : сериализует
+
+RealEstateFacade o-- RealEstateObject : хранит портфель
+RealEstateFacade ..> ListingSpec : Add()
+RealEstateFacade ..> SearchQuery : Search()
+RealEstateFacade ..> ListingStatistics : Summary()
+RealEstateFacade ..> JsonStore : ExportJson()
+
+IUndoableCommand <|.. AddCommand
+IUndoableCommand <|.. EditCommand
+IUndoableCommand <|.. DeleteCommand
+CommandInvoker o-- IUndoableCommand : стеки undo/redo
+RealEstateCollection o-- RealEstateObject
+RealEstateCollection ..> IFilteredIterator : CreateFilteredIterator()
+IFilteredIterator <|.. FilteredIterator
+AddCommand ..> RealEstateCollection : примитивы Receiver
+EditCommand ..> RealEstateCollection
+DeleteCommand ..> RealEstateCollection
+
+Lab05Demo ..> RealEstateFacade : показывает
+Lab07Demo ..> CommandInvoker : показывает
+Lab07Demo ..> RealEstateCollection : показывает
+
+' ============================ Связи тестов ============================
+FacadeScenarioTests ..> RealEstateFacade : public API
+FacadeScenarioTests ..> Fixtures
+CommandUndoRedoTests ..> CommandInvoker
+CommandUndoRedoTests ..> RealEstateCollection
+CommandUndoRedoTests ..> Fixtures
+FilteredIteratorTests ..> RealEstateCollection
+CoreDataTests ..> SeedData
+CoreDataTests ..> JsonStore
+CoreDataTests ..> Fixtures
+DemoRunTests ..> Lab05Demo
+DemoRunTests ..> Lab07Demo
+
+@enduml

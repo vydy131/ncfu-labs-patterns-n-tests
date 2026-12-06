@@ -1,0 +1,131 @@
+@startuml Lab14_RepositoryUoW
+skinparam classAttributeIconSize 0
+title Лабораторная 14: Repository + Unit of Work (транзакционное сохранение поверх JsonStore)
+
+interface IRealEstateRepository <<repository>> {
+  + GetAll() : IReadOnlyList<RealEstateObject>
+  + GetById(id : Guid) : RealEstateObject?
+  + Add(item : RealEstateObject) : void
+  + Update(item : RealEstateObject) : bool
+  + Delete(id : Guid) : bool
+  + Count : int
+}
+
+class JsonRealEstateRepository <<concrete repository>> {
+  - _path : string
+  + DiskReads : int
+  + DiskWrites : int
+  - LoadFromDisk() : List<RealEstateObject>
+  - SaveToDisk(items : List<RealEstateObject>) : void
+}
+
+interface IUnitOfWork <<unit of work>> {
+  + RealEstates : IRealEstateRepository
+  + ChangeLog : IReadOnlyList<ChangeEntry>
+  + PendingChanges : int
+  + DiskWrites : int
+  + Commit() : void
+  + Rollback() : void
+}
+
+class JsonUnitOfWork <<concrete unit of work>> {
+  - _path : string
+  - _tempPath : string
+  - _state : List<RealEstateObject>
+  - _snapshot : List<RealEstateObject>
+  - _changeLog : List<ChangeEntry>
+  + CommitFailureHook : Action?
+  - RecordChange(kind, after, before) : void
+  - {static} Clone(o : RealEstateObject) : RealEstateObject
+}
+
+class UnitOfWorkRealEstateRepository <<repository in UoW context>> {
+  - _state : List<RealEstateObject>
+  - _record : Action<ChangeKind, RealEstateObject, RealEstateObject?>
+  - _clone : Func<RealEstateObject, RealEstateObject>
+}
+
+enum ChangeKind <<change kind>> {
+  Added
+  Updated
+  Deleted
+}
+
+class ChangeEntry <<change log entry>> {
+  + Kind : ChangeKind
+  + Id : Guid
+  + Title : string
+  + Before : RealEstateObject?
+  + After : RealEstateObject?
+}
+
+class Lab14Demo <<client>> {
+  - DataPath : string
+  + {static} Run() : void
+  - RepositoryPart(seed : List<RealEstateObject>) : void
+  - UnitOfWorkPart(seed : List<RealEstateObject>) : void
+  - AtomicityPart() : void
+  - ApplyCatalogChanges(repo : IRealEstateRepository) : List<string>
+  - PrintChangeLog(log : IReadOnlyList<ChangeEntry>) : void
+  - {static} NewPenthouse(title : string) : RealEstateObject
+  - {static} Copy(o : RealEstateObject) : RealEstateObject
+}
+
+class RealEstateObject <<(C,#FF8C69) labs.Core>> {
+  + Id : Guid
+  + Title : string
+  + Category : Category
+  + Settlement : Settlement
+  + Address : string
+  + Area : double
+  + Price : decimal
+  + Rooms : int
+  + Status : ObjectStatus
+}
+
+class JsonStore <<(S,#FF8C69) labs.Core>> {
+  + {static} Save(path : string, items : List<RealEstateObject>) : void
+  + {static} Load(path : string) : List<RealEstateObject>
+}
+
+IRealEstateRepository <|.. JsonRealEstateRepository : автокоммит
+IRealEstateRepository <|.. UnitOfWorkRealEstateRepository : отложенная запись
+
+IUnitOfWork <|.. JsonUnitOfWork
+JsonUnitOfWork o--> UnitOfWorkRealEstateRepository : RealEstates
+UnitOfWorkRealEstateRepository --> JsonUnitOfWork : регистрирует изменения\n(kind, after, before)
+JsonUnitOfWork o--> ChangeEntry : _changeLog
+ChangeEntry --> ChangeKind
+
+JsonRealEstateRepository ..> JsonStore : читает / пишет файл
+JsonUnitOfWork ..> JsonStore : Load + атомарная запись\n(temp-файл → File.Move)
+JsonStore ..> RealEstateObject : сериализует
+
+Lab14Demo ..> IRealEstateRepository : CRUD через контракт
+Lab14Demo ..> IUnitOfWork : бизнес-транзакции
+
+note right of JsonUnitOfWork
+  <b>Commit()</b> — двухфазная запись:
+  1) состояние целиком → _tempPath;
+  2) CommitFailureHook (точка сбоя);
+  3) File.Move(temp → path) — атомарно.
+  Сбой: temp удаляется, Rollback(),
+  основной файл не тронут.
+end note
+
+note bottom of JsonUnitOfWork
+  Снапшот (копии объектов) снимается при открытии
+  сессии и после каждого успешного Commit —
+  это точка отката для <b>Rollback()</b>:
+  _state восстанавливается в памяти,
+  журнал очищается, диск не пишется.
+end note
+
+note bottom of UnitOfWorkRealEstateRepository
+  Репозиторий в контексте UoW не пишет на диск:
+  операции идут над общим _state в памяти,
+  каждое изменение попадает в журнал
+  со снимками «до» (Before) и «после» (After).
+end note
+
+@enduml

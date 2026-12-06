@@ -1,0 +1,63 @@
+@startuml Lab03_Bridge
+skinparam classAttributeIconSize 0
+title Лабораторная 03, часть 2: Bridge (отчёты и рендереры)
+
+interface IReportRenderer <<implementor>> {
+  + FormatName : string
+  + RenderHeader(title : string) : string
+  + RenderRow(item : RealEstateObject) : string
+  + RenderFooter(count : int, totalPrice : decimal) : string
+}
+
+class ConsoleReportRenderer <<concrete implementor>>
+class HtmlReportRenderer <<concrete implementor>>
+
+IReportRenderer <|.. ConsoleReportRenderer
+IReportRenderer <|.. HtmlReportRenderer
+
+abstract class Report <<abstraction>> {
+  # Renderer : IReportRenderer
+  + Report(renderer : IReportRenderer)
+  + Render(allObjects : IReadOnlyList<RealEstateObject>) : string
+  + {abstract} Title : string
+  + {abstract} SelectObjects(allObjects : IReadOnlyList<RealEstateObject>) : IReadOnlyList<RealEstateObject>
+}
+
+class FullReport <<refined abstraction>> {
+  + Title : string
+  + SelectObjects(allObjects) : IReadOnlyList<RealEstateObject>
+}
+
+class ShortReport <<refined abstraction>> {
+  + Title : string
+  + SelectObjects(allObjects) : IReadOnlyList<RealEstateObject>
+}
+
+Report <|-- FullReport
+Report <|-- ShortReport
+Report o--> IReportRenderer : Renderer (мост)
+
+note bottom of Report
+  Оси изменяются независимо:
+  абстракция = «что печатать» (вид отчёта),
+  реализация = «как печатать» (формат).
+  2 абстракции × 2 реализации = 4 комбинации
+  при сумме классов 2 + 2, а не произведении 2 × 2.
+end note
+
+class RealEstateObject <<(C,#FF8C69) labs.Core>> {
+  + Id : Guid
+  + Title : string
+  + Category : Category
+  + Settlement : Settlement
+  + Address : string
+  + Area : double
+  + Price : decimal
+  + Rooms : int
+  + Status : ObjectStatus
+}
+
+Report ..> RealEstateObject : selects
+IReportRenderer ..> RealEstateObject : renders
+
+@enduml

@@ -1,0 +1,116 @@
+@startuml Lab07_Command
+skinparam classAttributeIconSize 0
+title Лабораторная 07, часть 1: Command (Add / Edit / Delete с Undo и Redo)
+
+interface IUndoableCommand <<command>> {
+  + Name : string
+  + Execute() : void
+  + Undo() : void
+}
+
+class AddCommand <<concrete command>> {
+  - _receiver : RealEstateCollection
+  - _item : RealEstateObject
+  + Execute() : void
+  + Undo() : void
+}
+
+class EditCommand <<concrete command>> {
+  - _targetId : Guid
+  - _newPrice : decimal?
+  - _newStatus : ObjectStatus?
+  - _before : Snapshot?
+  + Execute() : void
+  + Undo() : void
+}
+
+class DeleteCommand <<concrete command>> {
+  - _targetId : Guid
+  - _removedIndex : int
+  - _removed : RealEstateObject?
+  + Execute() : void
+  + Undo() : void
+}
+
+class CommandInvoker <<invoker>> {
+  - _undoStack : Stack<IUndoableCommand>
+  - _redoStack : Stack<IUndoableCommand>
+  + ExecutedCount : int
+  + UndoneCount : int
+  + RedoneCount : int
+  + Log : IReadOnlyList<string>
+  + CanUndo : bool
+  + CanRedo : bool
+  + Execute(command : IUndoableCommand) : void
+  + Undo() : bool
+  + Redo() : bool
+}
+
+' ---------------- Command: связи ----------------
+IUndoableCommand <|.. AddCommand
+IUndoableCommand <|.. EditCommand
+IUndoableCommand <|.. DeleteCommand
+
+CommandInvoker o--> IUndoableCommand : история _undoStack / _redoStack
+AddCommand --> RealEstateCollection : Receiver
+EditCommand --> RealEstateCollection : Receiver
+DeleteCommand --> RealEstateCollection : Receiver
+
+class RealEstateCollection <<receiver>> {
+  - _items : List<RealEstateObject>
+  + Count : int
+  + Find(id : Guid) : RealEstateObject?
+  + IndexOf(id : Guid) : int
+  + Add(item : RealEstateObject) : void
+  + Insert(index : int, item : RealEstateObject) : void
+  + RemoveAt(index : int) : RealEstateObject
+}
+
+RealEstateCollection o-- RealEstateObject : хранит
+
+class RealEstateObject <<(C,#FF8C69) labs.Core>> {
+  + Id : Guid
+  + Title : string
+  + Category : Category
+  + Settlement : Settlement
+  + Address : string
+  + Area : double
+  + Price : decimal
+  + Rooms : int
+  + Status : ObjectStatus
+}
+
+class Lab07Demo <<client>> {
+  + {static} Run() : void
+  - PrintLog(invoker, title) : void
+}
+
+Lab07Demo ..> CommandInvoker : передаёт команды
+Lab07Demo ..> RealEstateCollection : создаёт (клиент)
+Lab07Demo ..> RealEstateObject : создаёт (Add)
+
+note right of CommandInvoker
+  Invoker: единственная точка
+  выполнения команд.
+  Execute: push undo, clear redo.
+  Undo: pop undo → Undo(), push redo.
+  Redo: pop redo → Execute(), push undo.
+  Журнал Log: EXEC / UNDO / REDO.
+end note
+
+note left of EditCommand
+  ConcreteCommand:
+  перед изменением снимает
+  Snapshot(price, status) —
+  undo точно восстанавливает
+  прежние значения.
+end note
+
+note left of DeleteCommand
+  ConcreteCommand:
+  запоминает объект И позицию,
+  undo вставляет ровно
+  на прежнее место.
+end note
+
+@enduml

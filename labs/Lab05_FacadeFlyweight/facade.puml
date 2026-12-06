@@ -1,0 +1,126 @@
+@startuml Lab05_Facade
+skinparam classAttributeIconSize 0
+title Лабораторная 05, часть 2: Facade (единая точка CRUD / поиск / статистика / экспорт)
+
+class RealEstateFacade <<facade>> {
+  - _store : ListingStore
+  - _search : ListingSearchEngine
+  - _exporter : ListingExporter
+  + Count : int
+  + Add(spec : ListingSpec) : RealEstateObject
+  + UpdatePrice(id : Guid, newPrice : decimal) : bool
+  + UpdateStatus(id : Guid, newStatus : ObjectStatus) : bool
+  + Delete(id : Guid) : bool
+  + Find(id : Guid) : RealEstateObject?
+  + Search(query : SearchQuery?) : IReadOnlyList<RealEstateObject>
+  + Summary() : ListingStatistics
+  + ExportJson(path : string) : string
+  + ExportTextReport(path : string, title : string) : string
+}
+
+class ListingStore <<subsystem>> {
+  - _items : List<RealEstateObject>
+  - _index : Dictionary<Guid, RealEstateObject>
+  + Count : int
+  + All : IReadOnlyList<RealEstateObject>
+  + Add(item : RealEstateObject) : void
+  + Find(id : Guid) : RealEstateObject?
+  + Update(id : Guid, mutate : Action<RealEstateObject>) : bool
+  + Delete(id : Guid) : bool
+}
+
+class ListingSearchEngine <<subsystem>> {
+  + Apply(source, query) : IReadOnlyList<RealEstateObject>
+}
+
+class ListingExporter <<subsystem>> {
+  + ExportJson(items, path) : string
+  + ExportTextReport(items, path, title) : string
+}
+
+RealEstateFacade --> ListingStore : хранилище
+RealEstateFacade --> ListingSearchEngine : поиск
+RealEstateFacade --> ListingExporter : экспорт
+
+ListingStore o--> RealEstateObject : список + индекс по Id
+ListingSearchEngine ..> SearchQuery : фильтрует по условиям
+ListingExporter ..> JsonStore : Save/Load JSON
+ListingExporter ..> RealEstateObject : экспортирует
+
+note bottom of RealEstateFacade
+  ФАСАД: единственная публичная точка входа.
+  Все подсистемы internal — клиент не видит их.
+  Валидация (заголовок, цена, площадь) и порядок
+  вызовов подсистем собраны в одном месте.
+end note
+
+' ===================== DTO на границе фасада =====================
+
+class ListingSpec <<dto>> {
+  + Title : string
+  + CategoryId : int
+  + SettlementId : int
+  + Address : string
+  + Area : double
+  + Price : decimal
+  + Rooms : int
+  + Status : ObjectStatus = Draft
+}
+
+class SearchQuery <<dto>> {
+  + Text : string?
+  + CategoryId : int?
+  + SettlementId : int?
+  + Status : ObjectStatus?
+  + MinPrice : decimal?
+  + MaxPrice : decimal?
+  + MinArea : double?
+  + IsEmpty : bool
+  + ToString() : string
+}
+
+class ListingStatistics <<dto>> {
+  + Total : int
+  + TotalPrice : decimal
+  + TotalArea : double
+  + ByCategory : IReadOnlyList<CategorySlice>
+  + ByStatus : IReadOnlyList<StatusSlice>
+}
+
+class CategorySlice <<dto>> {
+  + Name : string
+  + Count : int
+  + TotalPrice : decimal
+}
+class StatusSlice <<dto>> {
+  + Status : ObjectStatus
+  + Count : int
+}
+
+RealEstateFacade ..> ListingSpec : Add
+RealEstateFacade ..> SearchQuery : Search
+RealEstateFacade ..> ListingStatistics : Summary
+ListingStatistics o--> CategorySlice
+ListingStatistics o--> StatusSlice
+
+' ===================== Контекст и ядро =====================
+
+class RealEstateObject <<(C,#FF8C69) labs.Core, context>> {
+  + Id : Guid
+  + Title : string
+  + Address : string
+  + Area : double
+  + Price : decimal
+  + Rooms : int
+  + Status : ObjectStatus
+}
+
+class "labs.Core.JsonStore" as JsonStore <<(C,#FF8C69) labs.Core>> {
+  + {static} Save(path, items) : void
+  + {static} Load(path) : List<RealEstateObject>
+}
+
+class Lab05Demo <<client>>
+Lab05Demo ..> RealEstateFacade : использует
+
+@enduml

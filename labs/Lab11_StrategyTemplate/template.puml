@@ -1,0 +1,83 @@
+@startuml Lab11_TemplateMethod
+skinparam classAttributeIconSize 0
+title Лабораторная 11, паттерн Template Method: каркас генерации отчётов (ReportTemplate)
+
+abstract class ReportTemplate <<AbstractClass>> {
+  + Title : string
+  + Generate(data : List<RealEstateObject>) : void
+  + {abstract} SelectData(data : List<RealEstateObject>) : IEnumerable<RealEstateObject>
+  + {abstract} PrintSummary(rows : IReadOnlyList<RealEstateObject>) : void
+  + {abstract} PrintRows(rows : IReadOnlyList<RealEstateObject>) : void
+  + {virtual} PrintFooter(rows : IReadOnlyList<RealEstateObject>) : void
+}
+
+class CatalogReportTemplate <<ConcreteClass>> {
+  - _sorter : ListingSorter
+  - _top : int
+  + SelectData(data : List<RealEstateObject>) : IEnumerable<RealEstateObject>
+  + PrintSummary(rows : IReadOnlyList<RealEstateObject>) : void
+  + PrintRows(rows : IReadOnlyList<RealEstateObject>) : void
+}
+
+class CategorySummaryReportTemplate <<ConcreteClass>> {
+  + SelectData(data : List<RealEstateObject>) : IEnumerable<RealEstateObject>
+  + PrintSummary(rows : IReadOnlyList<RealEstateObject>) : void
+  + PrintRows(rows : IReadOnlyList<RealEstateObject>) : void
+  + PrintFooter(rows : IReadOnlyList<RealEstateObject>) : void
+}
+
+class PriceImpactReportTemplate <<ConcreteClass>> {
+  - _calculator : PriceCalculator
+  - _sample : int
+  + SelectData(data : List<RealEstateObject>) : IEnumerable<RealEstateObject>
+  + PrintSummary(rows : IReadOnlyList<RealEstateObject>) : void
+  + PrintRows(rows : IReadOnlyList<RealEstateObject>) : void
+}
+
+class RealEstateObject <<(C,#FF8C69) labs.Core>> {
+  + Title : string
+  + Area : double
+  + Price : decimal
+  + Category : Category
+  + Settlement : Settlement
+}
+
+' ---------- связи Template Method ----------
+ReportTemplate <|-- CatalogReportTemplate
+ReportTemplate <|-- CategorySummaryReportTemplate
+ReportTemplate <|-- PriceImpactReportTemplate
+ReportTemplate ..> RealEstateObject : выборка и вывод строк
+
+note right of ReportTemplate
+  Шаблонный метод Generate (не virtual)
+  фиксирует порядок шагов:
+  SelectData → PrintSummary →
+  PrintRows → PrintFooter.
+  Шаги abstract — реализовать обязаны,
+  PrintFooter — virtual-хук
+  с реализацией по умолчанию.
+end note
+
+note bottom of CatalogReportTemplate
+  Интеграция паттернов: шаг SelectData
+  делегирует сортировку ListingSorter
+  (Context, см. strategy.puml).
+  Подвал не переопределяет —
+  использует реализацию по умолчанию.
+end note
+
+note bottom of CategorySummaryReportTemplate
+  Переопределяет хук-подвал:
+  итоги и медианная цена.
+end note
+
+note right of PriceImpactReportTemplate
+  Интеграция паттернов: стратегия
+  ценообразования используется внутри
+  шага SelectData через PriceCalculator
+  (Context, см. strategy.puml) —
+  внешний контекст, классы стратегий
+  здесь не дублируются.
+end note
+
+@enduml

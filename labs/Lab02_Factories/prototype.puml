@@ -1,0 +1,51 @@
+@startuml Lab02_Prototype
+skinparam classAttributeIconSize 0
+title Лабораторная 02: Прототип (Prototype)
+
+interface IPrototype<TSelf> <<prototype>> {
+  + Clone() : TSelf
+}
+
+class RealEstateTemplate <<concrete prototype>> {
+  - template : RealEstateObject
+  + Name : string <<init>>
+  + TemplateId : Guid
+  + Clone() : RealEstateTemplate
+  + CloneWith(configure : Action<RealEstateObject>) : RealEstateTemplate
+  + Unwrap() : RealEstateObject
+}
+
+class PrototypeRegistry <<registry / client>> {
+  - templates : Dictionary<string, RealEstateTemplate>
+  + Register(template : RealEstateTemplate) : void
+  + Get(name : string) : RealEstateTemplate
+  + CreateFrom(name : string, configure : Action<RealEstateObject>) : RealEstateObject
+}
+
+IPrototype <|.. RealEstateTemplate
+
+PrototypeRegistry o--> RealEstateTemplate : stores
+PrototypeRegistry ..> RealEstateObject : returns copies
+RealEstateTemplate ..> RealEstateObject : clones
+
+' ===================== Ядро =====================
+
+class RealEstateObject <<(C,#FF8C69) labs.Core>> {
+  + Id : Guid
+  + Title : string
+  + Category : Category
+  + Settlement : Settlement
+  + Address : string
+  + Area : double
+  + Price : decimal
+  + Rooms : int
+  + Status : ObjectStatus
+}
+
+note right of RealEstateTemplate::Clone
+  Копия получает новый Guid Id и статус Draft.
+  Category и Settlement — неизменяемые record
+  и разделяются по ссылке.
+end note
+
+@enduml

@@ -1,0 +1,142 @@
+@startuml Lab09_Mediator
+skinparam classAttributeIconSize 0
+set namespaceSeparator none
+
+title Лабораторная 09, паттерн Mediator: посредник согласует поля формы редактирования
+
+package "Mediator — согласование полей формы" {
+
+  interface IFormMediator <<Mediator>> {
+    +Notify(sender: FormWidget, eventName: String)
+    +NotifyLocked(sender: FormWidget)
+  }
+
+  class FormMediator <<ConcreteMediator>> {
+    -RatePerM2
+    -RoomsRequired
+    +Title : TitleField
+    +Address : AddressField
+    +Category : CategoryBox
+    +Settlement : SettlementBox
+    +Area : AreaField
+    +Rooms : RoomsField
+    +Price : PriceField
+    +Status : StatusBox
+    +Log : List<String>
+    +Load(source: RealEstateObject)
+    +Validate() : IReadOnlyList<String>
+    +CopyTo(target: RealEstateObject)
+    -ApplyCategoryRules(recalculatePrice: bool)
+    -SuggestPrice(reason: String)
+    -CheckRooms()
+    -ApplyStatusRules()
+  }
+
+  abstract class FormWidget <<Colleague>> {
+    +Name : String
+    +Enabled : bool
+    +LockReason : String
+    #Mediator : IFormMediator
+    #Changed(eventName: String)
+    ~Lock(reason: String)
+    ~Unlock()
+  }
+
+  abstract class TextField {
+    +Value : String
+    +Set(value: String)
+    #EventName : String
+  }
+
+  class TitleField <<ConcreteColleague>>
+  class AddressField <<ConcreteColleague>>
+
+  class CategoryBox <<ConcreteColleague>> {
+    +SelectedId : int
+    +Selected : Category
+    +Select(id: int)
+  }
+
+  class SettlementBox <<ConcreteColleague>> {
+    +SelectedId : int
+    +Selected : Settlement
+    +Select(id: int)
+  }
+
+  class AreaField <<ConcreteColleague>> {
+    +Value : double
+    +Set(value: double)
+  }
+
+  class RoomsField <<ConcreteColleague>> {
+    +Value : int
+    +Set(value: int)
+  }
+
+  class PriceField <<ConcreteColleague>> {
+    +Value : decimal
+    +Manual : bool
+    +Hint : String
+    +SetManual(value: decimal)
+  }
+
+  class StatusBox <<ConcreteColleague>> {
+    +Selected : ObjectStatus
+    +Select(status: ObjectStatus)
+  }
+}
+
+class RealEstateObject <<core>> {
+  +Title : String
+  +Category : Category
+  +Settlement : Settlement
+  +Address : String
+  +Area : double
+  +Price : decimal
+  +Rooms : int
+  +Status : ObjectStatus
+}
+
+class Category <<core>>
+class Settlement <<core>>
+enum ObjectStatus <<core>> {
+  Draft
+  Published
+  Reserved
+  Sold
+  Archived
+}
+
+' --- Связи Mediator ---
+FormMediator ..|> IFormMediator
+FormWidget ..> IFormMediator : события и запросы
+FormMediator o-- FormWidget : управляет всеми виджетами
+FormWidget <|-- TextField
+TextField <|-- TitleField
+TextField <|-- AddressField
+FormWidget <|-- CategoryBox
+FormWidget <|-- SettlementBox
+FormWidget <|-- AreaField
+FormWidget <|-- RoomsField
+FormWidget <|-- PriceField
+FormWidget <|-- StatusBox
+
+' --- Связи с ядром labs.Core ---
+FormMediator ..> RealEstateObject : Load / CopyTo
+FormMediator ..> CategoryBox : опции из SeedData
+CategoryBox o-- Category : _options
+SettlementBox o-- Settlement : _options
+StatusBox --> ObjectStatus : Selected
+RealEstateObject --> Category
+RealEstateObject --> Settlement
+RealEstateObject --> ObjectStatus
+
+note right of FormMediator
+  Вместо N×(N−1) связей между виджетами —
+  «звезда»: каждый виджет знает только
+  посредника; все правила согласования
+  (категория → комнаты, авторасчёт цены,
+  блокировки по статусу) живут в одном классе.
+end note
+
+@enduml

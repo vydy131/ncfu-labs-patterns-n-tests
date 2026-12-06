@@ -1,0 +1,85 @@
+@startuml Lab07_Iterator
+skinparam classAttributeIconSize 0
+title Лабораторная 07, часть 2: Iterator (IFilteredIterator — обход по фильтру)
+
+interface IFilteredIterator<T> <<iterator>> {
+  + Current : T?
+  + MoveNext() : bool
+  + Reset() : void
+  + Examined : int
+  + Matched : int
+  + FilterCount : int
+  + And(predicate : Func<T, bool>) : IFilteredIterator<T>
+}
+
+class FilteredIterator<T> <<concrete iterator>> {
+  - _source : IReadOnlyList<T>
+  - _filters : List<Func<T, bool>>
+  - _position : int
+  + Examined : int
+  + Matched : int
+  + FilterCount : int
+  + And(predicate : Func<T, bool>) : IFilteredIterator<T>
+  + MoveNext() : bool
+  + Reset() : void
+}
+
+class RealEstateCollection <<aggregate>> {
+  - _items : List<RealEstateObject>
+  + Count : int
+  + Find(id : Guid) : RealEstateObject?
+  + IndexOf(id : Guid) : int
+  + Add(item : RealEstateObject) : void
+  + Insert(index : int, item : RealEstateObject) : void
+  + RemoveAt(index : int) : RealEstateObject
+  + CreateFilteredIterator(filter : Func<RealEstateObject, bool>?) : IFilteredIterator<RealEstateObject>
+}
+
+' ---------------- Iterator: связи ----------------
+IFilteredIterator <|.. FilteredIterator
+RealEstateCollection ..> IFilteredIterator : CreateFilteredIterator (Aggregate)
+FilteredIterator o-- RealEstateObject : _source (обходит с фильтром)
+
+class RealEstateObject <<(C,#FF8C69) labs.Core>> {
+  + Id : Guid
+  + Title : string
+  + Category : Category
+  + Settlement : Settlement
+  + Address : string
+  + Area : double
+  + Price : decimal
+  + Rooms : int
+  + Status : ObjectStatus
+}
+
+class Lab07Demo <<client>> {
+  + {static} Run() : void
+  - FindMostExpensive(collection) : RealEstateObject
+  - FindFirst(collection, filter) : RealEstateObject
+  - Short(o : RealEstateObject) : string
+}
+
+Lab07Demo ..> RealEstateCollection : создаёт (клиент)
+Lab07Demo ..> IFilteredIterator : работает через Iterator
+Lab07Demo ..> RealEstateObject : создаёт (Add)
+
+note bottom of FilteredIterator
+  ConcreteIterator: фильтрация
+  внутри MoveNext (условия
+  And() объединяются по «И»).
+  Счётчики Examined/Matched
+  показывают отбор на уровне
+  итератора, а не клиента.
+  Reset() сбрасывает позицию
+  и счётчики — обход «с нуля».
+end note
+
+note right of RealEstateCollection
+  Aggregate: не отдаёт клиенту
+  «сырой» List, а выдаёт
+  отфильтрованный итератор —
+  внутреннее устройство
+  коллекции остаётся скрытым.
+end note
+
+@enduml

@@ -1,0 +1,123 @@
+@startuml Lab10_State
+skinparam classAttributeIconSize 0
+
+title Лабораторная 10, паттерн State: машина состояний статуса объекта недвижимости
+
+abstract class ObjectState <<State>> {
+  + {abstract} Name : string
+  + {abstract} StatusValue : ObjectStatus
+  + Publish(ctx : RealEstateContext) : void
+  + Reserve(ctx : RealEstateContext) : void
+  + ReleaseReservation(ctx : RealEstateContext) : void
+  + Sell(ctx : RealEstateContext) : void
+  + Archive(ctx : RealEstateContext) : void
+  + Unarchive(ctx : RealEstateContext) : void
+  + ChangePrice(ctx : RealEstateContext, newPrice : decimal) : void
+}
+
+class DraftState <<ConcreteState>> {
+  + {static} Instance : DraftState
+  + Name : string
+  + StatusValue : ObjectStatus
+}
+
+class PublishedState <<ConcreteState>> {
+  + {static} Instance : PublishedState
+  + Name : string
+  + StatusValue : ObjectStatus
+}
+
+class ReservedState <<ConcreteState>> {
+  + {static} Instance : ReservedState
+  + Name : string
+  + StatusValue : ObjectStatus
+}
+
+class SoldState <<ConcreteState>> {
+  + {static} Instance : SoldState
+  + Name : string
+  + StatusValue : ObjectStatus
+}
+
+class ArchivedState <<ConcreteState>> {
+  + {static} Instance : ArchivedState
+  + Name : string
+  + StatusValue : ObjectStatus
+}
+
+class RealEstateContext <<Context>> {
+  - _history : List<string>
+  + Item : RealEstateObject
+  + State : ObjectState
+  + History : IReadOnlyList<string>
+  + Publish() : void
+  + Reserve() : void
+  + ReleaseReservation() : void
+  + Sell() : void
+  + Archive() : void
+  + Unarchive() : void
+  + ChangePrice(newPrice : decimal) : void
+  - TransitionTo(next : ObjectState, type : EstateEventType, reason : string) : void
+  - Reject(from : ObjectState, action : string) : void
+  - ChangePriceInternal(newPrice : decimal) : void
+}
+
+class RealEstateObject <<labs.Core>> {
+  + Title : string
+  + Price : decimal
+  + Status : ObjectStatus
+}
+
+enum ObjectStatus <<labs.Core>> {
+  Draft
+  Published
+  Reserved
+  Sold
+  Archived
+}
+
+' --- Наследование состояний ---
+ObjectState <|-- DraftState
+ObjectState <|-- PublishedState
+ObjectState <|-- ReservedState
+ObjectState <|-- SoldState
+ObjectState <|-- ArchivedState
+
+' --- Контекст ---
+RealEstateContext --> ObjectState : State (текущее состояние)
+RealEstateContext ..> DraftState : начальное состояние
+RealEstateContext o--> RealEstateObject : Item (синхронизирует Status)
+ObjectState --> ObjectStatus : StatusValue
+
+' --- Переходы ---
+DraftState --> PublishedState : Publish
+PublishedState --> ReservedState : Reserve
+PublishedState --> ArchivedState : Archive
+ReservedState --> SoldState : Sell
+ReservedState --> PublishedState : ReleaseReservation
+SoldState --> ArchivedState : Archive
+ArchivedState --> DraftState : Unarchive
+
+note right of ObjectState
+  По умолчанию любая операция
+  запрещена (ctx.Reject):
+  конкретное состояние
+  переопределяет только то,
+  что в нём допустимо.
+end note
+
+note bottom of DraftState
+  Правка цены (ChangePrice) разрешена
+  без смены состояния также в Published;
+  в остальных состояниях — отклоняется.
+end note
+
+note bottom of RealEstateContext
+  Context делегирует операции текущему состоянию
+  и синхронизирует RealEstateObject.Status.
+  Каждый переход (TransitionTo) и каждое отклонение
+  (Reject) публикуются как событие EstateEventType
+  через EstatePublisher — наблюдатели см. observer.puml.
+end note
+
+@enduml

@@ -1,0 +1,189 @@
+@startuml Lab15_Concurrency
+skinparam classAttributeIconSize 0
+title Лабораторная 15: Producer/Consumer (BlockingCollection) + Thread Pool + Future (Task)
+
+interface "IProgress<ImportProgress>" as IProgress
+
+class ImportPipeline <<pipeline orchestrator>> {
+  - _config : PipelineConfig
+  + Run(source : CsvImportSource, progress : IProgress<ImportProgress>?, ct : CancellationToken) : Task<ImportReport>
+  - Execute(source, progress, ct, future : TaskCompletionSource<ImportReport>) : void
+}
+
+class PipelineConfig <<settings>> {
+  + Name : string
+  + ParserWorkers : int
+  + RecalcWorkers : int
+  + BufferCapacity : int
+}
+
+class BoundedBuffer<T> <<bounded buffer / BlockingCollection>> {
+  - _items : BlockingCollection<T>
+  + Capacity : int
+  + Count : int
+  + Produce(item : T) : void
+  + Consume(ct : CancellationToken) : IEnumerable<T>
+  + Complete() : void
+}
+
+class CsvImportSource <<producer source>> {
+  - _catalog : List<RealEstateObject>
+  + Files : int
+  + RowsPerFile : int
+  + BadRowsPerFile : int
+  + TotalLines : int
+  + ReadLines() : IEnumerable<RawImportLine>
+}
+
+class ImportLineParser <<stage 2: consumer + producer>> {
+  - _categories : Dictionary<string, Category>
+  - _settlements : Dictionary<string, Settlement>
+  + TryParse(line : RawImportLine, record : ImportRecord?, reason : string?) : bool
+}
+
+class PriceRecalculator <<stage 3: final consumer>> {
+  - {static} CategoryFactors : Dictionary<string, decimal>
+  + Recalculate(rec : ImportRecord) : RecalcResult
+}
+
+struct RawImportLine <<readonly, data item>> {
+  + FileNo : int
+  + LineNo : int
+  + Text : string
+}
+
+class ImportRecord <<data item>> {
+  + FileNo : int
+  + LineNo : int
+  + Title : string
+  + Category : Category
+  + Settlement : Settlement
+  + Address : string
+  + Area : double
+  + Rooms : int
+  + OldPrice : decimal
+  + Status : ObjectStatus
+}
+
+class ImportRejection <<data item>> {
+  + FileNo : int
+  + LineNo : int
+  + Text : string
+  + Reason : string
+}
+
+class RecalcResult <<result item>> {
+  + Object : RealEstateObject
+  + OldPrice : decimal
+  + NewPrice : decimal
+  + Changed : bool
+}
+
+class ImportProgress <<progress message>> {
+  + Pipeline : string
+  + Stage : string
+  + Done : int
+  + Total : int
+}
+
+class ImportReport <<future value>> {
+  + Pipeline : string
+  + LinesRead : int
+  + LinesParsed : int
+  + LinesRejected : int
+  + ObjectsRecalculated : int
+  + PriceChanged : int
+  + OldPriceTotal : decimal
+  + NewPriceTotal : decimal
+  + Rejections : IReadOnlyList<ImportRejection>
+  + Results : IReadOnlyList<RecalcResult>
+  + ThreadsUsed : int
+  + Cancelled : bool
+  + Elapsed : TimeSpan
+}
+
+class ConsoleProgressReporter <<progress sink>> {
+  - _stages : Dictionary<string, (int, int)>
+  + Report(progress : ImportProgress) : void
+  + PrintSnapshot() : void
+}
+
+class Lab15Demo <<client>> {
+  - {static} StageOrder : string[]
+  + {static} Run() : void
+  - ThreadPoolPart() : void
+  - SinglePipelinePart() : void
+  - ParallelPipelinesPart() : void
+  - CancellationPart() : void
+  - PrintReport(report : ImportReport, wallTime : TimeSpan) : void
+}
+
+class RealEstateObject <<(C,#FF8C69) labs.Core>> {
+  + Id : Guid
+  + Title : string
+  + Category : Category
+  + Settlement : Settlement
+  + Address : string
+  + Area : double
+  + Price : decimal
+  + Rooms : int
+  + Status : ObjectStatus
+}
+
+class SeedData <<(S,#FF8C69) labs.Core>> {
+  + {static} Categories() : List<Category>
+  + {static} Settlements() : List<Settlement>
+  + {static} GenerateObjects(count : int) : List<RealEstateObject>
+}
+
+class "BoundedBuffer<RawImportLine>" as BufferLines <<bounded buffer / BlockingCollection>>
+class "BoundedBuffer<ImportRecord>" as BufferRecords <<bounded buffer / BlockingCollection>>
+
+IProgress <|.. ConsoleProgressReporter : потокобезопасный приёмник
+
+BufferLines ..|> BoundedBuffer
+BufferRecords ..|> BoundedBuffer
+
+ImportPipeline o--> BufferLines : буфер 1 «строки»
+ImportPipeline o--> BufferRecords : буфер 2 «записи»
+ImportPipeline --> PipelineConfig : _config
+ImportPipeline ..> CsvImportSource : читает
+ImportPipeline ..> ImportLineParser : стадии 2
+ImportPipeline ..> PriceRecalculator : стадии 3
+ImportPipeline ..> ImportReport : заполняет Future\n(TaskCompletionSource)
+ImportPipeline ..> ImportProgress : публикует через IProgress
+
+CsvImportSource ..> RawImportLine : отдаёт строки
+CsvImportSource ..> SeedData : генерирует каталог
+ImportLineParser --> ImportRecord : успешный разбор
+ImportLineParser --> ImportRejection : отказ с причиной
+PriceRecalculator --> ImportRecord : вход
+PriceRecalculator --> RecalcResult : выход
+RecalcResult --> RealEstateObject : новый объект
+
+Lab15Demo ..> ImportPipeline : Run() — немедленно\nполучает Future
+Lab15Demo ..> ConsoleProgressReporter : прогресс
+Lab15Demo ..> ImportReport : Wait() / Result
+
+note right of ImportPipeline
+  Стадии — рабочие элементы пула потоков
+  (<b>Task.Run</b>); оркестратор — выделенный
+  <b>LongRunning</b> поток пула.
+  <b>Run()</b> сразу возвращает
+  Task&lt;ImportReport&gt; — <b>Future</b>.
+end note
+
+note bottom of BoundedBuffer
+  Producer/Consumer: Add() блокируется
+  при полном буфере (backpressure),
+  GetConsumingEnumerable() — при пустом,
+  до CompleteAdding() («конец данных»).
+end note
+
+note bottom of PriceRecalculator
+  Пересчёт цены: регион (по населению)
+  × категория; Sold/Archived не меняются.
+  Без состояния — потокобезопасен.
+end note
+
+@enduml

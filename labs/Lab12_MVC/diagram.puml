@@ -1,0 +1,153 @@
+@startuml Lab12_MVC
+skinparam classAttributeIconSize 0
+title Лабораторная 12: Модель–Вид–Контроллер (MVC) — мини-MVC «Недвижимость»
+
+class Lab12Demo <<Client>> {
+  + {static} Run() : void
+  - ReadingPart(controller : RealEstateController, data : List<RealEstateObject>) : void
+  - WritingPart(controller : RealEstateController, data : List<RealEstateObject>) : void
+  - StatisticsPart(controller : RealEstateController) : void
+}
+
+class RealEstateController <<Controller>> {
+  + {static} DefaultPageSize : int
+  - _model : RealEstateModel
+  - _view : ConsoleView
+  + RealEstateController(model : RealEstateModel, view : ConsoleView)
+  + ShowCatalog(limit : int) : void
+  + ShowByCategory(categoryName : string, limit : int) : void
+  + ShowBySettlement(settlementName : string, limit : int) : void
+  + ShowWithinBudget(maxPrice : decimal, limit : int) : void
+  + ShowDetails(id : Guid) : void
+  + ShowStatistics() : void
+  + ChangePrice(id : Guid, newPrice : decimal) : void
+  + Publish(id : Guid) : void
+  + RemoveFromSale(id : Guid) : void
+  - RenderSelection(caption : string, items : IReadOnlyList<RealEstateObject>) : void
+}
+
+class ConsoleView <<View>> {
+  - {static} TitleWidth : int
+  - {static} CategoryWidth : int
+  - {static} SettlementWidth : int
+  + RenderTitle(title : string) : void
+  + RenderTable(caption : string, items : IReadOnlyList<RealEstateObject>) : void
+  + RenderDetails(item : RealEstateObject) : void
+  + RenderMessage(message : string) : void
+  + RenderError(error : string) : void
+  + RenderStatistics(stats : CatalogStatistics) : void
+  - {static} TableHeader() : string
+  - {static} TableSeparator() : string
+  - {static} TableRow(o : RealEstateObject) : string
+  - {static} Cell(value : string, width : int) : string
+}
+
+class RealEstateModel <<Model>> {
+  - _items : List<RealEstateObject>
+  + All : IReadOnlyList<RealEstateObject>
+  + Count : int
+  + RealEstateModel(items : List<RealEstateObject>)
+  + FindById(id : Guid) : RealEstateObject?
+  + Where(predicate : Func<RealEstateObject, bool>) : IEnumerable<RealEstateObject>
+  + ChangePrice(id : Guid, newPrice : decimal) : ModelResult
+  + Publish(id : Guid) : ModelResult
+  + RemoveFromSale(id : Guid) : ModelResult
+  + Statistics() : CatalogStatistics
+}
+
+record ModelResult <<результат операции>> {
+  + Success : bool
+  + Message : string
+}
+
+record CatalogStatistics <<DTO-агрегат>> {
+  + TotalCount : int
+  + TotalValue : decimal
+  + AveragePrice : decimal
+  + Categories : IReadOnlyList<CategorySummary>
+  + Statuses : IReadOnlyList<StatusSummary>
+}
+
+record CategorySummary <<DTO>> {
+  + Name : string
+  + Count : int
+  + AveragePrice : decimal
+}
+
+record StatusSummary <<DTO>> {
+  + Status : ObjectStatus
+  + Count : int
+}
+
+class RealEstateObject <<(C,#FF8C69) labs.Core — Model>> {
+  + Id : Guid
+  + Title : string
+  + Category : Category
+  + Settlement : Settlement
+  + Address : string
+  + Area : double
+  + Price : decimal
+  + Rooms : int
+  + Status : ObjectStatus
+}
+
+class SeedData <<(C,#FF8C69) labs.Core — Model>> {
+  + {static} Categories() : List<Category>
+  + {static} Settlements() : List<Settlement>
+  + {static} GenerateObjects(count : int) : List<RealEstateObject>
+}
+
+enum ObjectStatus <<labs.Core>> {
+  Draft
+  Published
+  Reserved
+  Sold
+  Archived
+}
+
+' ---------- MVC-триада: связывает только контроллер ----------
+Lab12Demo ..> RealEstateController : имитирует выбор пунктов меню
+Lab12Demo ..> SeedData : источник данных (120 объектов, seed 42)
+RealEstateController --> RealEstateModel : операции и запросы
+RealEstateController --> ConsoleView : выбор представления
+RealEstateController ..> ModelResult : передаёт вердикт модели в вид
+ConsoleView ..> CatalogStatistics : печатает сводку
+ConsoleView ..> RealEstateObject : только читает поля для вывода
+
+' ---------- Модель поверх ядра ----------
+RealEstateModel o--> RealEstateObject : _items
+RealEstateModel ..> ModelResult : возвращает
+RealEstateModel ..> CatalogStatistics : строит
+CatalogStatistics o--> CategorySummary
+CatalogStatistics o--> StatusSummary
+StatusSummary --> ObjectStatus
+SeedData ..> RealEstateObject : генерирует (seed 42)
+
+note right of RealEstateController
+  Единственный компонент,
+  знающий и модель, и вид:
+  интерпретирует действия
+  пользователя, валидирует
+  ввод и выбирает, что
+  показать. Сам не хранит
+  данных и правил.
+end note
+
+note bottom of RealEstateModel
+  Model = ядро labs.Core
+  (сущности, статусы, SeedData)
+  + каталог поверх ядра.
+  Знает доменные правила,
+  ничего не знает о виде
+  и не пишет в консоль.
+end note
+
+note bottom of ConsoleView
+  Пассивный вид: только
+  форматирование и печать,
+  без Console.ReadLine,
+  без состояния и без
+  ссылок на модель.
+end note
+
+@enduml

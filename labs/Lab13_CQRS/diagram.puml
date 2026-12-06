@@ -1,0 +1,333 @@
+@startuml Lab13_CQRS
+skinparam classAttributeIconSize 0
+title Лабораторная 13: CQRS — разделение Command (запись) и Query (чтение), шина и журнал событий
+
+' ====================== Сообщения и шина (Mediator) ======================
+
+interface ICommand <<Command-маркер>> {
+}
+interface "ICommand<TResult>" as ICommandT <<Command-маркер>> {
+}
+interface "IQuery<TResult>" as IQueryT <<Query-маркер>> {
+}
+ICommandT --|> ICommand
+
+interface "ICommandHandler<in TCommand, TResult>" as ICommandH <<Command handler>> {
+  + Handle(command : TCommand) : TResult
+}
+interface "IQueryHandler<in TQuery, TResult>" as IQueryH <<Query handler>> {
+  + Handle(query : TQuery) : TResult
+}
+
+interface IMessageBus <<Mediator>> {
+  + SendCommand<TResult>(command : ICommand<TResult>) : TResult
+  + SendQuery<TResult>(query : IQuery<TResult>) : TResult
+}
+class MessageBus <<Mediator>> {
+  - _routes : Dictionary<Type, Func<object, object?>>
+  + HandlersRegistered : int
+  + CommandsDispatched : int
+  + QueriesDispatched : int
+  + RegisterCommand<TCommand, TResult>(handler : ICommandHandler<TCommand, TResult>) : MessageBus
+  + RegisterQuery<TQuery, TResult>(handler : IQueryHandler<TQuery, TResult>) : MessageBus
+}
+MessageBus ..|> IMessageBus
+
+class Lab13Demo <<Client>> {
+  + {static} Run() : void
+  - {static} ReadingPart(bus : MessageBus, seed : List<RealEstateObject>) : void
+  - {static} WritingPart(bus : MessageBus, log : InMemoryEventLog, seed : List<RealEstateObject>) : void
+  - {static} AuditPart(bus : MessageBus, log : InMemoryEventLog, readModel : RealEstateReadModel) : void
+}
+
+' ====================== Сторона записи (Command) ======================
+
+record AddObjectCommand <<Command>> {
+  + Title : string
+  + CategoryId : int
+  + SettlementId : int
+  + Address : string
+  + Area : double
+  + Price : decimal
+  + Rooms : int
+}
+record ChangePriceCommand <<Command>> {
+  + ObjectId : Guid
+  + NewPrice : decimal
+}
+record PublishObjectCommand <<Command>> {
+  + ObjectId : Guid
+}
+record RemoveFromSaleCommand <<Command>> {
+  + ObjectId : Guid
+}
+record CommandResult <<результат команды>> {
+  + Success : bool
+  + ObjectId : Guid
+  + Message : string
+}
+AddObjectCommand ..|> ICommandT
+ChangePriceCommand ..|> ICommandT
+PublishObjectCommand ..|> ICommandT
+RemoveFromSaleCommand ..|> ICommandT
+
+class AddObjectHandler <<Command handler>> {
+  + Handle(command : AddObjectCommand) : CommandResult
+}
+class ChangePriceHandler <<Command handler>> {
+  + Handle(command : ChangePriceCommand) : CommandResult
+}
+class PublishObjectHandler <<Command handler>> {
+  + Handle(command : PublishObjectCommand) : CommandResult
+}
+class RemoveFromSaleHandler <<Command handler>> {
+  + Handle(command : RemoveFromSaleCommand) : CommandResult
+}
+AddObjectHandler ..|> ICommandH
+ChangePriceHandler ..|> ICommandH
+PublishObjectHandler ..|> ICommandH
+RemoveFromSaleHandler ..|> ICommandH
+
+class "RealEstateWriteStore" as WriteStore <<Write model>> {
+  + Count : int
+  + Categories : IReadOnlyList<Category>
+  + Settlements : IReadOnlyList<Settlement>
+  + AddObject(command : AddObjectCommand) : CommandResult
+  + ChangePrice(command : ChangePriceCommand) : CommandResult
+  + Publish(command : PublishObjectCommand) : CommandResult
+  + RemoveFromSale(command : RemoveFromSaleCommand) : CommandResult
+  - Find(id : Guid) : RealEstateObject?
+  - Reject(command : ICommand, objectId : Guid, reason : string) : CommandResult
+}
+
+' ====================== Сторона чтения (Query) ======================
+
+record GetCatalogQuery <<Query>> {
+  + CategoryName : string?
+  + SettlementName : string?
+  + MaxPrice : decimal?
+  + Status : ObjectStatus?
+  + MostExpensiveFirst : bool
+  + Limit : int
+}
+record GetObjectDetailsQuery <<Query>> {
+  + ObjectId : Guid
+}
+record GetStatisticsQuery <<Query>> {
+}
+GetCatalogQuery ..|> IQueryT
+GetObjectDetailsQuery ..|> IQueryT
+GetStatisticsQuery ..|> IQueryT
+
+record EstateListItem <<DTO чтения>> {
+  + Id : Guid
+  + Title : string
+  + CategoryName : string
+  + SettlementName : string
+  + Address : string
+  + Area : double
+  + Rooms : int
+  + Price : decimal
+  + Status : ObjectStatus
+}
+record CatalogStatistics <<DTO-агрегат>> {
+  + TotalCount : int
+  + TotalValue : decimal
+  + AveragePrice : decimal
+  + Categories : IReadOnlyList<CategorySummary>
+  + Statuses : IReadOnlyList<StatusSummary>
+}
+record CategorySummary <<DTO>> {
+  + Name : string
+  + Count : int
+  + AveragePrice : decimal
+}
+record StatusSummary <<DTO>> {
+  + Status : ObjectStatus
+  + Count : int
+}
+CatalogStatistics o--> CategorySummary
+CatalogStatistics o--> StatusSummary
+StatusSummary --> ObjectStatus
+EstateListItem --> ObjectStatus
+
+class GetCatalogHandler <<Query handler>> {
+  + Handle(query : GetCatalogQuery) : IReadOnlyList<EstateListItem>
+}
+class GetObjectDetailsHandler <<Query handler>> {
+  + Handle(query : GetObjectDetailsQuery) : EstateListItem?
+}
+class GetStatisticsHandler <<Query handler>> {
+  + Handle(query : GetStatisticsQuery) : CatalogStatistics
+}
+GetCatalogHandler ..|> IQueryH
+GetObjectDetailsHandler ..|> IQueryH
+GetStatisticsHandler ..|> IQueryH
+
+class "RealEstateReadModel" as ReadModel <<Read model>> {
+  + Count : int
+  + Apply(entry : LogEntry) : void
+  + Rebuild(log : IEventLog) : void
+  + Query(query : GetCatalogQuery) : IReadOnlyList<EstateListItem>
+  + Find(id : Guid) : EstateListItem?
+  + Statistics() : CatalogStatistics
+}
+GetCatalogQuery ..> EstateListItem : возвращает список
+GetObjectDetailsQuery ..> EstateListItem : возвращает
+GetStatisticsQuery ..> CatalogStatistics : возвращает
+
+' ====================== Журнал событий (event log) ======================
+
+interface IDomainEvent <<доменный факт>> {
+  + Name : string
+  + ObjectId : Guid
+  + Describe() : string
+}
+record ObjectAddedEvent <<факт>> {
+  + Title : string
+  + CategoryName : string
+  + SettlementName : string
+  + Price : decimal
+  + Status : ObjectStatus
+}
+record PriceChangedEvent <<факт>> {
+  + OldPrice : decimal
+  + NewPrice : decimal
+}
+record ObjectPublishedEvent <<факт>> {
+  + Title : string
+}
+record SaleRemovedEvent <<факт>> {
+  + Title : string
+}
+record CommandRejectedEvent <<факт аудита>> {
+  + CommandType : string
+  + Reason : string
+}
+ObjectAddedEvent ..|> IDomainEvent
+PriceChangedEvent ..|> IDomainEvent
+ObjectPublishedEvent ..|> IDomainEvent
+SaleRemovedEvent ..|> IDomainEvent
+CommandRejectedEvent ..|> IDomainEvent
+
+record LogEntry <<запись журнала>> {
+  + Sequence : int
+  + LoggedAt : DateTimeOffset
+  + Event : IDomainEvent
+}
+LogEntry --> IDomainEvent : Event
+
+interface IEventLog <<журнал, append-only>> {
+  + Append(@event : IDomainEvent) : void
+  + Entries : IReadOnlyList<LogEntry>
+  + Subscribe(observer : Action<LogEntry>) : void
+  + Count : int
+}
+class InMemoryEventLog <<журнал>> {
+  - _entries : List<LogEntry>
+  - _subscribers : List<Action<LogEntry>>
+}
+InMemoryEventLog ..|> IEventLog
+
+' ====================== Доменное ядро ======================
+
+class RealEstateObject <<(C,#FF8C69) labs.Core>> {
+  + Id : Guid
+  + Title : string
+  + Category : Category
+  + Settlement : Settlement
+  + Price : decimal
+  + Status : ObjectStatus
+}
+class SeedData <<(C,#FF8C69) labs.Core>> {
+  + {static} Categories() : List<Category>
+  + {static} Settlements() : List<Settlement>
+  + {static} GenerateObjects(count : int) : List<RealEstateObject>
+}
+enum ObjectStatus <<labs.Core>> {
+  Draft
+  Published
+  Reserved
+  Sold
+  Archived
+}
+
+' ====================== Связи ======================
+
+' Клиент знает только шину и сообщения (а для аудита — журнал и проекцию)
+Lab13Demo ..> IMessageBus : отправляет команды и запросы
+Lab13Demo ..> SeedData : источник данных (120 объектов, seed 42)
+Lab13Demo ..> IEventLog : печатает аудит (Entries)
+Lab13Demo ..> ReadModel : перестройка Rebuild(log)
+
+' Шина развозит сообщения по сторонам
+MessageBus --> ICommandH : маршрутизация команд
+MessageBus --> IQueryH : маршрутизация запросов
+
+' Сторона записи
+AddObjectHandler --> WriteStore
+ChangePriceHandler --> WriteStore
+PublishObjectHandler --> WriteStore
+RemoveFromSaleHandler --> WriteStore
+WriteStore --> RealEstateObject : доменные сущности (истинное состояние)
+WriteStore --> IEventLog : Append(факт)
+SeedData ..> RealEstateObject : генерирует (seed 42)
+
+' Журнал
+InMemoryEventLog o-- LogEntry : _entries (только Append)
+InMemoryEventLog ..> IDomainEvent : упаковывает в запись
+
+' Сторона чтения: проекция строится ТОЛЬКО из событий журнала
+GetCatalogHandler --> ReadModel
+GetObjectDetailsHandler --> ReadModel
+GetStatisticsHandler --> ReadModel
+ReadModel --> IEventLog : Subscribe(Apply) / Rebuild(Entries)
+ReadModel ..> EstateListItem : проекция
+ReadModel ..> CatalogStatistics : агрегаты
+
+note right of MessageBus
+  IMediator-подобная шина:
+  реестр «тип сообщения →
+  обработчик». SendCommand и
+  SendQuery раздельны, поэтому
+  запрос физически не может
+  попасть на сторону записи
+  и наоборот. Отправитель знает
+  только сообщения и шину.
+end note
+
+note bottom of WriteStore
+  Write model: единственное
+  истинное состояние каталога
+  (сущности labs.Core) и все
+  доменные правила. Ошибочные
+  команды отклоняет и пишет
+  факт CommandRejectedEvent;
+  наружу отдаёт только
+  CommandResult. Read model
+  ей неизвестна.
+end note
+
+note bottom of ReadModel
+  Read model: денормализованная
+  проекция (плоские DTO с
+  именами категории/пункта).
+  Единственный способ изменения
+  — Apply(событие); может быть
+  полностью перестроена
+  воспроизведением журнала
+  (Rebuild) без обращения
+  к write model.
+end note
+
+note bottom of InMemoryEventLog
+  Append-only: запись получает
+  номер и время, сохраняется
+  и рассылается подписчикам.
+  Изменить или удалить записанный
+  факт нельзя. Журнал —
+  единственный канал связи
+  сторон записи и чтения.
+end note
+
+@enduml

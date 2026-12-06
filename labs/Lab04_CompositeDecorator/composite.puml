@@ -1,0 +1,78 @@
+@startuml Lab04_Composite
+skinparam classAttributeIconSize 0
+title Лабораторная 04, часть 1: Composite (дерево локаций)
+
+enum LocationLevel <<node level>> {
+  Root
+  Region
+  City
+  District
+  Object
+}
+
+interface ILocationComponent <<component>> {
+  + Name : string
+  + Level : LocationLevel
+  + ObjectCount : int
+  + TotalPrice : decimal
+  + TotalArea : double
+  + GetObjects() : IEnumerable<RealEstateObject>
+  + Display(indent : int = 0) : void
+}
+
+class LocationGroup <<composite>> {
+  - _children : List<ILocationComponent>
+  + Level : LocationLevel
+  + Name : string
+  + Children : IReadOnlyList<ILocationComponent>
+  + Add(child : ILocationComponent) : void
+  + Remove(child : ILocationComponent) : bool
+}
+
+class RealEstateLeaf <<leaf>> {
+  - _item : RealEstateObject
+  + Name : string
+  + Level : LocationLevel
+  + ObjectCount : int
+  + TotalPrice : decimal
+  + TotalArea : double
+}
+
+class LocationTreeBuilder <<client>> {
+  + Build(objects : IEnumerable<RealEstateObject>) : LocationGroup
+  - DistrictOf(item : RealEstateObject) : string
+}
+
+ILocationComponent <|.. LocationGroup
+ILocationComponent <|.. RealEstateLeaf
+
+LocationGroup o--> ILocationComponent : children (0..*)
+LocationGroup --> LocationLevel
+RealEstateLeaf ..> RealEstateObject : wraps
+
+LocationTreeBuilder ..> LocationGroup : creates
+LocationTreeBuilder ..> RealEstateLeaf : creates
+LocationTreeBuilder ..> RealEstateObject : groups
+
+note right of LocationGroup
+  Composite: агрегаты ObjectCount / TotalPrice /
+  TotalArea и обход GetObjects() считаются
+  рекурсивно по детям — лист или группа,
+  неважно: вызывается один интерфейс.
+  Add/Remove есть только у компоновщика
+  (безопасный вариант паттерна).
+end note
+
+class RealEstateObject <<(C,#FF8C69) labs.Core>> {
+  + Id : Guid
+  + Title : string
+  + Category : Category
+  + Settlement : Settlement
+  + Address : string
+  + Area : double
+  + Price : decimal
+  + Rooms : int
+  + Status : ObjectStatus
+}
+
+@enduml

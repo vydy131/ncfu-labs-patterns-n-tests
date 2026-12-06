@@ -1,0 +1,102 @@
+@startuml Lab10_Observer
+skinparam classAttributeIconSize 0
+
+title Лабораторная 10, паттерн Observer: уведомления при изменении данных доски объявлений
+
+interface INotificationObserver <<Observer>> {
+  + Name : string
+  + OnEvent(e : RealEstateEvent) : void
+}
+
+class EstatePublisher <<Subject>> {
+  - _observers : List<INotificationObserver>
+  + Title : string
+  + ObserverCount : int
+  + Attach(observer : INotificationObserver) : void
+  + Detach(observer : INotificationObserver) : bool
+  + Announce(type : EstateEventType, item : RealEstateObject, message : string) : RealEstateEvent
+}
+
+class AuditLogObserver <<ConcreteObserver>> {
+  - _log : List<string>
+  + Name : string
+  + Log : IReadOnlyList<string>
+  + OnEvent(e : RealEstateEvent) : void
+}
+
+class SubscriberAlertObserver <<ConcreteObserver>> {
+  - _settlement : string
+  - _maxBudget : decimal
+  - _alerts : List<string>
+  + Name : string
+  + Alerts : IReadOnlyList<string>
+  + OnEvent(e : RealEstateEvent) : void
+}
+
+class StatisticsObserver <<ConcreteObserver>> {
+  - _counts : Dictionary<EstateEventType, int>
+  + Name : string
+  + Summary() : string
+  + OnEvent(e : RealEstateEvent) : void
+}
+
+enum EstateEventType <<тип события>> {
+  Published
+  Reserved
+  ReservationReleased
+  Sold
+  Archived
+  Unarchived
+  PriceChanged
+  Rejected
+}
+
+class RealEstateEvent <<уведомление>> {
+  + Type : EstateEventType
+  + Item : RealEstateObject
+  + Message : string
+  + Moment : DateTime
+}
+
+class RealEstateObject <<labs.Core>> {
+  + Title : string
+  + Settlement : Settlement
+  + Address : string
+  + Area : double
+  + Rooms : int
+  + Price : decimal
+}
+
+class Settlement <<labs.Core>>
+
+' --- Связи Observer ---
+INotificationObserver <|.. AuditLogObserver
+INotificationObserver <|.. SubscriberAlertObserver
+INotificationObserver <|.. StatisticsObserver
+
+EstatePublisher o--> INotificationObserver : _observers (0..*)
+EstatePublisher ..> RealEstateEvent : создаёт и рассылает
+RealEstateEvent --> EstateEventType
+RealEstateEvent o--> RealEstateObject : Item
+SubscriberAlertObserver ..> Settlement : фильтр по населённому пункту
+
+note bottom of EstatePublisher
+  Subject хранит подписчиков и рассылает им события;
+  конкретные типы наблюдателей ему неизвестны,
+  состав подписчиков меняется на лету (Attach / Detach).
+end note
+
+note bottom of SubscriberAlertObserver
+  Реагирует только на Published в своём населённом
+  пункте и в рамках бюджета: наблюдатель сам
+  фильтрует поток событий.
+end note
+
+note right of RealEstateEvent
+  Источник событий — жизненный цикл объектов:
+  машина состояний RealEstateContext (см. state.puml)
+  публикует каждый переход и каждое отклонение
+  через EstatePublisher.Announce.
+end note
+
+@enduml
